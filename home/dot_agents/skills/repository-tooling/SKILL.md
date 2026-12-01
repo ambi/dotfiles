@@ -1,13 +1,14 @@
 ---
 name: repository-tooling
-description: Audit or set up a repository's complete developer toolchain. Use when bootstrapping a repository or reviewing mise, language runtimes, package-managed development tools, lint/format/build/test commands, or CI reproducibility. Account for every dependency layer from installing mise through running the aggregate check.
+description: Bootstrap a repository's developer toolchain or audit whether local development and CI can reproduce it from a fresh checkout. Covers dependency ownership, version locking, and verification tasks.
 ---
 
 # Repository tooling
 
-Own the complete path from a fresh machine and checkout to a successful build
-and quality check. A command already installed on one developer's machine does
-not satisfy a project dependency.
+For a targeted tool or task change, trace the affected declaration to the
+command or CI job that uses it. Verify the affected path and stop when the
+requested outcome is confirmed. Use the full workflow below for repository
+setup and toolchain reproducibility audits.
 
 ## Workflow
 
@@ -25,19 +26,23 @@ not satisfy a project dependency.
 4. Follow the repository's version policy. If none exists, use exact versions
    or moving selectors backed by committed lockfiles. Keep monorepo tools at the
    narrowest shared root that owns all of their inputs.
-5. Wire tools into the existing task runner. Provide read-only `check` and
-   writing `format` entry points as applicable, and keep focused `lint`, `test`,
-   `build`, or generation tasks reachable independently. When mise is adopted
-   and no runner exists, mise tasks are the default runner.
-6. Make existing CI install the same declared dependencies and call the same
-   aggregate task used locally. Creating an otherwise absent CI system remains
-   a separate decision.
+5. Reuse the existing task runner. Keep focused lint, test, build, and generation
+   tasks callable on their own and give consumers explicit setup prerequisites.
+   Keep checks that leave tracked files unchanged separate from formatting and
+   dependency updates. Use mise tasks when mise is adopted and the repository
+   has no task runner.
+6. Have local checks and existing CI call the same repository-owned tasks.
+   If CI selects jobs by change impact, require every selected job to pass and
+   run the full set when impact is unclear. Give costly checks that need a
+   separate environment a dedicated entry point. Creating an otherwise absent
+   CI system remains a separate decision.
 7. Install tools and modify files only when setup is authorized. An audit or
    explanation reports missing declarations and wiring without changing them.
-8. Exercise the full bootstrap path as far as the environment permits. The work
-   is complete when a fresh checkout has a documented way to obtain mise,
-   install runtimes and packages, and run an aggregate check covering every
-   owned source class.
+8. Follow the documented bootstrap, install, and aggregate check from a fresh
+   checkout in an environment without the developer's global configuration or
+   installed tools. A clean CI job or container can supply that environment.
+   Report which steps ran and which remain unverified if the environment limits
+   the check.
 
 ## Ownership layers
 
@@ -55,6 +60,15 @@ compatible mise release before relying on `mise.toml`; pin or constrain that
 release wherever the bootstrap mechanism supports it. Project checks must still
 declare their mise-managed tools locally even when a developer also installs
 them in global mise configuration.
+
+## mise lockfiles
+
+When the repository uses `mise.lock`, use `mise lock --platform` with the
+supported OS and CPU targets. Commit the lockfile and any dependency sidecars it
+references. With a mise release that supports the lockfile format and flags,
+check the same targets with `mise lock --check --platform` and install in CI with
+`mise install --locked`. Keep package-manager installs locked as well. See the
+[mise CI guide](https://mise.jdx.dev/continuous-integration.html).
 
 ## Selection cues
 
@@ -74,15 +88,15 @@ selecting tools.
   `go test`; consider repository-local golangci-lint for broader linting. Manage
   each external binary consistently through repository-local mise or Go's tool
   dependency mechanism, while Go modules remain in `go.mod` and `go.sum`.
-- **JavaScript/TypeScript with Bun:** Declare Bun in repository-local mise, keep
-  an exact compatible `packageManager` value in `package.json`, and commit the
-  Bun lockfile. Put Biome, TypeScript, Vite, Vitest, Knip, and similar JS tools in
-  `devDependencies` with package scripts as their stable entry points. Use a
-  no-emit TypeScript check, a non-watch Vitest CI task, and Knip for unused files,
-  exports, and dependencies in a non-trivial application or package. Add Vite
-  when the frontend or library build calls for it, and configure Knip from the
-  project's real framework entry points; JS/TS utility scripts alone imply
-  neither tool.
+- **JavaScript and TypeScript with Bun.** Pin Bun through the repository's
+  toolchain and keep any `packageManager` declaration aligned. Commit the lockfile
+  (`bun.lock` for current Bun) at each install root. Use `bun ci` or
+  `bun install --frozen-lockfile` for repeatable installs. Reuse package scripts
+  for checks and keep the type check explicit. Choose linting, formatting, and
+  non-watch test commands based on the project's needs and supported Bun version.
+  Bun's built-in commands, Biome, and Vitest are options. Declare additional tools
+  such as Vite or Knip in `devDependencies` when the project needs them.
+  [Bun install in CI](https://bun.com/docs/pm/cli/install#ci-cd)
 - **Shell:** Use ShellCheck for supported shell dialects. Validate Zsh with
   Zsh-aware tooling such as `zsh -n`.
 - **GitHub Actions:** Use repository-local zizmor to check owned workflows.
