@@ -23,7 +23,6 @@ jq = "latest"
 lazygit = "latest"
 lima = { version = "latest", os = ["macos/arm64"] }
 node = "lts"
-"npm:@fission-ai/openspec" = "latest"
 "npm:@typespec/compiler" = "latest"
 "npm:skills" = "latest"
 ripgrep = "latest"
