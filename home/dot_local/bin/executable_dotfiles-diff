@@ -112,7 +112,8 @@ else
 fi
 
 section "external Agent Skills"
-if ! command -v skills >/dev/null 2>&1; then
+if ! command -v mise >/dev/null 2>&1 ||
+    ! mise -C "$REPO" where npm:skills >/dev/null 2>&1; then
     report_drift "the Agent Skills CLI is not installed"
 elif ! command -v jq >/dev/null 2>&1; then
     report_error "jq is required to inspect installed Agent Skills"
@@ -123,37 +124,22 @@ else
     ACTUAL_SKILLS_UNSORTED="$AUDIT_TEMP_DIR/actual-skills-unsorted"
     SKILLS_JSON="$AUDIT_TEMP_DIR/skills.json"
 
-    if awk '
-        /^mise exec -- skills add / {
-            source = $6
-            selecting = 0
-            next
-        }
-        $1 == "--skill" {
-            selecting = 1
-            if ($2 != "" && $2 != "\\") print source "\t" $2
-            next
-        }
-        selecting && $1 ~ /^--/ {
-            selecting = 0
-        }
-        selecting {
-            name = $1
-            if (name != "" && name != "\\") print source "\t" name
-        }
-    ' "$REPO/home/.chezmoiscripts/run_onchange_after_30-install-agent-skills.sh.tmpl" >"$EXPECTED_SKILLS_UNSORTED"; then
+    if declared_skills=$(chezmoi execute-template \
+        '{{ (index (fromToml (include "dot_config/mise/config.toml")).tasks "skills:install").run | toJson }}') &&
+        printf '%s\n' "$declared_skills" |
+            jq -r '.[] | .args[0] as $source | .args[1:][] | [$source, .] | @tsv' >"$EXPECTED_SKILLS_UNSORTED"; then
         sort "$EXPECTED_SKILLS_UNSORTED" >"$EXPECTED_SKILLS"
     else
         report_error "could not read the external Agent Skills declaration"
     fi
 
-    if skills_json=$(skills list --global --json 2>&1); then
+    if skills_json=$(MISE_EXEC_AUTO_INSTALL=false mise -C "$REPO" exec npm:skills -- skills list --global --json 2>&1); then
         printf '%s\n' "$skills_json" >"$SKILLS_JSON"
         if jq -r '.[] | select(.source != null) | [.source, .name] | @tsv' "$SKILLS_JSON" >"$ACTUAL_SKILLS_UNSORTED"; then
             sort "$ACTUAL_SKILLS_UNSORTED" >"$ACTUAL_SKILLS"
             if [ -f "$EXPECTED_SKILLS" ]; then
                 if diff -u --label repository --label installed "$EXPECTED_SKILLS" "$ACTUAL_SKILLS"; then
-                    ok "installed external skills match the synchronization script"
+                    ok "installed external skills match the mise configuration"
                 else
                     diff_status=$?
                     if [ "$diff_status" -eq 1 ]; then

@@ -18,7 +18,7 @@ sh -c "$(curl -fsLS https://get.chezmoi.io)" -- \
 The bootstrap installer runs a temporary chezmoi binary and removes it after the apply.
 The initial run prompts for the Git name, email address, optional HTTP proxy, and whether to install personal packages.
 The before script installs mise when necessary. The after scripts install the
-mise-managed chezmoi binary, tools, applications, fonts, Zsh plugins, and VS Code extensions.
+mise-managed chezmoi binary, tools, applications, fonts, Zsh plugins, VS Code extensions, and Agent Skills.
 Homebrew itself is no longer required for this setup. mise 2026.10.0 or newer is required.
 Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 
@@ -31,7 +31,7 @@ Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 | Audit all managed local state | `dotfiles-diff` |
 | Edit the source and deploy it | `chezmoi edit --apply ~/.zshrc` |
 | Import a regular deployed file | `chezmoi re-add ~/.config/foo` |
-| Update external skills | `skills update -g -y` |
+| Update external skills | `mise exec npm:skills -- skills update -g -y` |
 | Upgrade mise tools | `mise upgrade` |
 | Upgrade applications and fonts | `mise run packages:upgrade` |
 | Upgrade Zsh plugins | `mise run zsh:update` |
@@ -135,13 +135,13 @@ Application history, sessions, credentials, caches, and generated state stay loc
 `~/.claude` contains history, sessions, and other application state, so only selected files are managed.
 
 - `home/dot_agents/skills/` contains locally authored skills, deployed as regular files.
-- `home/.chezmoiscripts/run_onchange_after_30-install-agent-skills.sh.tmpl` lists external skills synchronized by the [skills](https://github.com/vercel-labs/skills) CLI.
-- `home/dot_config/mise/config.toml` installs Node.js, Bun, and `npm:skills`.
+- `home/dot_config/mise/config.toml` installs Node.js, Bun, and `npm:skills`. Its `skills:install` task lists the external skills and syncs them using the [skills CLI](https://github.com/vercel-labs/skills).
 - `home/dot_claude/symlink_skills.tmpl` points `~/.claude/skills` at the shared runtime directory `~/.agents/skills`; it does not link `$HOME` back into this repository.
 
 The CLI records external sources and update state in `~/.agents/.skill-lock.json`.
-To add a skill, edit the synchronization script and run `chezmoi apply`.
-To remove one, delete it from the list and run `skills remove -g <name> -y`.
+To add a skill, edit `skills:install` in `config.toml` and run `chezmoi apply`.
+Run `mise run skills:install` to sync the deployed list on its own.
+To remove a skill, delete it from the list and run `mise exec npm:skills -- skills remove -g <name> -y`.
 
 ## Package management
 
@@ -168,6 +168,7 @@ default. Check the active files with `mise config` when using those overrides.
 | Personal Steam installation | `config.personal.toml` bootstrap packages |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
+| External Agent Skills | `skills:install` task in the global `config.toml` |
 | Repository validators | Repository-local `mise.toml` |
 
 The [Conda backend](https://mise.jdx.dev/dev-tools/backends/conda.html) installs
@@ -182,8 +183,9 @@ The shell exposes the cask manager's prefix for linked commands even when brew i
 
 Changing either global configuration, the profile selector, or the repository
 configuration reruns one `mise bootstrap` command for packages, repos, tools, and
-the bootstrap task. The task calls `chrome:install` and `vscode:install` after the
-declared apps and tools are available.
+the bootstrap task. The task calls `chrome:install`, `vscode:install`, and
+`skills:install` after the declared apps and tools are available. The skills task
+syncs the declared skills with their upstream repositories on each bootstrap run.
 VS Code receives all declared extension IDs in one CLI invocation and decides
 which are already installed. No separate extension installer or parser is maintained.
 `vscode:upgrade` uses the native `--update-extensions` command, which updates all
@@ -277,7 +279,7 @@ stop Chrome's own updater. mise does not create or transfer Homebrew pins.
 ### External agent skills
 
 ```shell
-skills update -g -y
+mise exec npm:skills -- skills update -g -y
 ```
 
 These upgrades do not modify this repository, so nothing needs to be committed or
