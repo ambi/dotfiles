@@ -95,7 +95,6 @@ run = [
     "writing-for-agents",
   ] },
   { task = "skills:add", args = ["yusukebe/ax", "ax"] },
-  { task = "skills:add", args = ["coji/natural-japanese", "natural-japanese"] },
 ]
 
 [tasks."skills:add"]
