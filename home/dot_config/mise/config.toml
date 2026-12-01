@@ -60,8 +60,52 @@ description = "Update Zsh plugin repositories"
 run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
-description = "Install Chrome and VS Code extensions after bootstrap packages and tools"
-depends = ["chrome:install", "vscode:install"]
+description = "Install Chrome, VS Code extensions, and Agent Skills after bootstrap packages and tools"
+depends = ["chrome:install", "vscode:install", "skills:install"]
+
+[tasks."skills:install"]
+description = "Sync the declared global Agent Skills"
+run = [
+  { task = "skills:add", args = [
+    "mattpocock/skills",
+    "ask-matt",
+    "code-review",
+    "codebase-design",
+    "diagnosing-bugs",
+    "domain-modeling",
+    "grill-me",
+    "grill-with-docs",
+    "grilling",
+    "handoff",
+    "implement",
+    "improve-codebase-architecture",
+    "prototype",
+    "research",
+    "resolving-merge-conflicts",
+    "setup-matt-pocock-skills",
+    "tdd",
+    "teach",
+    "to-questionnaire",
+    "to-spec",
+    "to-tickets",
+    "triage",
+    "wait-what",
+    "wayfinder",
+    "wizard",
+    "writing-for-agents",
+  ] },
+  { task = "skills:add", args = ["yusukebe/ax", "ax"] },
+  { task = "skills:add", args = ["coji/natural-japanese", "natural-japanese"] },
+]
+
+[tasks."skills:add"]
+hide = true
+run = '''
+#!/bin/sh
+source=$1
+shift
+exec mise exec npm:skills -- skills add "$source" --skill "$@" --global --agent claude-code --yes
+'''
 
 # Keep Chrome outside bootstrap.packages so bulk upgrades leave it to its updater.
 [tasks."chrome:install"]

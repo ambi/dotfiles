@@ -70,3 +70,5 @@ When an application provides a file-managed configuration interface, prefer it o
 
 Deploy Agent Skills as regular files under `~/.agents/skills`, then create a link within the home directory so Claude Code can use the same runtime directory.
 That link does not point into the repository, so edits in the deployed tree cannot propagate into the working tree.
+The global mise configuration lists external Agent Skills in `skills:install`.
+The bootstrap task syncs that list via the skills CLI, and `dotfiles-diff` reads the same list to detect drift.

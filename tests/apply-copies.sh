@@ -6,7 +6,6 @@ TEST_DIR=$(mktemp -d)
 DEST="$TEST_DIR/home"
 CONFIG="$TEST_DIR/chezmoi.toml"
 MISE_SCRIPT="$TEST_DIR/mise-tools.sh"
-SKILLS_SCRIPT="$TEST_DIR/agent-skills.sh"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
 # Reproduce an existing installation after link/ has disappeared in a pull.
@@ -101,13 +100,6 @@ chezmoi \
     --override-data "$INTEL_DATA" \
     --output "$MISE_SCRIPT" \
     execute-template --file "$REPO/home/.chezmoiscripts/run_onchange_after_20-install-mise-tools.sh.tmpl"
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO/home" \
-    --working-tree "$REPO" \
-    --override-data "$INTEL_DATA" \
-    --output "$SKILLS_SCRIPT" \
-    execute-template --file "$REPO/home/.chezmoiscripts/run_onchange_after_30-install-agent-skills.sh.tmpl"
 grep -q '/usr/local/bin/brew.*shellenv' "$TEST_DIR/shellenv.zsh"
 grep -q 'mise.run' "$TEST_DIR/packages.sh"
 if grep -q 'brew bundle\|Homebrew/install' "$TEST_DIR/packages.sh"; then exit 1; fi
@@ -148,6 +140,7 @@ for mise_config in "$DEST/.config/mise/config.toml" "$DEST/.config/mise/config.p
 done
 run_test_mise run --dry-run bootstrap >"$TEST_DIR/bootstrap-plan" 2>&1
 grep -q 'mise bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
+grep -q 'mise exec npm:skills -- skills add' "$TEST_DIR/bootstrap-plan"
 run_test_mise run --dry-run packages:install >"$TEST_DIR/packages-plan" 2>&1
 grep -q 'mise bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/packages-plan"
 run_test_mise run --dry-run packages:upgrade >"$TEST_DIR/upgrade-plan" 2>&1
@@ -218,9 +211,7 @@ esac
 
 sh -n "$TEST_DIR/packages.sh"
 sh -n "$MISE_SCRIPT"
-sh -n "$SKILLS_SCRIPT"
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$TEST_DIR/packages.sh"
     shellcheck "$MISE_SCRIPT"
-    shellcheck "$SKILLS_SCRIPT"
 fi
