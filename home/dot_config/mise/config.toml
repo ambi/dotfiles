@@ -40,6 +40,7 @@ adopt = true
 [bootstrap.packages]
 "brew-cask:font-hackgen" = { version = "latest", os = "macos" }
 "brew-cask:font-hackgen-nerd" = { version = "latest", os = "macos" }
+"brew-cask:google-chrome" = { version = "latest", os = "macos", env = "chrome-install", appdir = "/Applications" }
 "brew-cask:rex-app" = { version = "latest", os = "macos" }
 "brew-cask:visual-studio-code" = { version = "latest", os = "macos", appdir = "/Applications" }
 
@@ -108,13 +109,11 @@ shift
 exec mise exec npm:skills -- skills add "$source" --skill "$@" --global --agent claude-code --yes
 '''
 
-# Keep Chrome outside bootstrap.packages so bulk upgrades leave it to its updater.
 [tasks."chrome:install"]
-description = "Install Chrome if missing; leave updates to Chrome itself"
-env = { MISE_BREW_CASK_OPT_APPDIR = "/Applications" }
+description = "Install Chrome if missing. Chrome handles its own updates."
 run = '''
 {% if os() == "macos" %}
-mise bootstrap packages apply brew-cask:google-chrome --yes
+mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes
 {% else %}
 true
 {% endif %}

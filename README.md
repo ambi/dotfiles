@@ -163,8 +163,8 @@ default. Check the active files with `mise config` when using those overrides.
 |---|---|
 | Shared CLI tools, including chezmoi, Claude Code, Codex | Global `[tools]` |
 | Personal FFmpeg and WebP utilities | `config.personal.toml` tools |
-| macOS apps and fonts, except Chrome | `[bootstrap.packages]` with `brew-cask:` entries |
-| Chrome, with updates owned by Chrome itself | `chrome:install` task in the global `config.toml` |
+| macOS apps and fonts | `[bootstrap.packages]` with `brew-cask:` entries |
+| Chrome, with updates owned by Chrome itself | `chrome:install` task activates the `chrome-install` environment |
 | Personal Steam installation | `config.personal.toml` bootstrap packages |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
@@ -274,10 +274,10 @@ mise run vscode:upgrade
 ownership has not yet been transferred. Removed declarations do not uninstall apps or extensions.
 
 Chrome is installed by `chrome:install`, which runs during bootstrap and
-`packages:install`. It is deliberately outside `[bootstrap.packages]`, so both
-`packages:upgrade` and an unqualified `mise bootstrap packages upgrade` leave it
-to Chrome's own updater, including on a new machine. The install task uses
-`apply`, which leaves an installed Chrome unchanged. An existing Homebrew-owned
+`packages:install`. Its cask declaration is active in the `chrome-install`
+environment. The task activates that environment only for `apply`.
+Normal bulk upgrades leave updates to Chrome itself, and prune recognizes
+the declaration across environments. An existing Homebrew-owned
 Chrome should stay pinned with `brew pin --cask google-chrome`; this does not
 stop Chrome's own updater. mise does not create or transfer Homebrew pins.
 
