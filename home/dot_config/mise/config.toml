@@ -1,4 +1,4 @@
-min_version = "2026.10.0"
+min_version = "2026.10.9"
 
 [tools]
 ast-grep = "latest"
@@ -34,10 +34,13 @@ zoxide = "latest"
 [settings.npm]
 bun = true
 
+[bootstrap.brew]
+adopt = true
+
 [bootstrap.packages]
-"brew-cask:cmux" = { version = "latest", os = "macos" }
 "brew-cask:font-hackgen" = { version = "latest", os = "macos" }
 "brew-cask:font-hackgen-nerd" = { version = "latest", os = "macos" }
+"brew-cask:rex-app" = { version = "latest", os = "macos" }
 "brew-cask:visual-studio-code" = { version = "latest", os = "macos", appdir = "/Applications" }
 
 [bootstrap.repos]

@@ -19,7 +19,7 @@ The bootstrap installer runs a temporary chezmoi binary and removes it after the
 The initial run prompts for the Git name, email address, optional HTTP proxy, and whether to install personal packages.
 The before script installs mise when necessary. The after scripts install the
 mise-managed chezmoi binary, tools, applications, fonts, Zsh plugins, VS Code extensions, and Agent Skills.
-Homebrew itself is no longer required for this setup. mise 2026.10.0 or newer is required.
+Homebrew itself is no longer required for this setup. mise 2026.10.9 or newer is required.
 Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 
 ## Daily operations
@@ -179,7 +179,12 @@ configuration can differ from the Homebrew build.
 The [cask manager](https://mise.jdx.dev/bootstrap/packages/brew.html) uses
 Homebrew's package metadata and downloads directly, without installing or invoking brew.
 Application bundles go into `/Applications`; fonts use the cask's font artifacts.
+mise attempts to adopt existing app bundles in place.
 The shell exposes the cask manager's prefix for linked commands even when brew is absent.
+
+The [`rex-app` cask](https://formulae.brew.sh/cask/rex-app) requires macOS 15
+or newer. mise installs the cask's CLI link and shell completions.
+Rex can also update itself.
 
 Changing either global configuration, the profile selector, or the repository
 configuration reruns one `mise bootstrap` command for packages, repos, tools, and
@@ -210,8 +215,8 @@ To transfer an app, close it, uninstall that cask without `--zap`, and install i
 through mise. For example:
 
 ```shell
-brew uninstall --cask cmux
-mise bootstrap packages apply brew-cask:cmux --yes
+brew uninstall --cask visual-studio-code
+mise bootstrap packages apply brew-cask:visual-studio-code --yes
 ```
 
 Repeat only for the casks you intend to migrate. Reinstalling an application may
