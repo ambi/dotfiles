@@ -48,11 +48,11 @@ Record package changes in the common or personal TOML file according to their sc
 CLI tools use `[tools]`; macOS applications and fonts use `[bootstrap.packages]` with `brew-cask:` entries.
 The latter uses Homebrew metadata but downloads and installs directly through mise.
 Existing Homebrew-owned casks remain Homebrew-owned until explicitly uninstalled and reinstalled with mise.
-Chrome is installed through the `chrome:install` task instead of being declared
-in `[bootstrap.packages]`, so bulk upgrades exclude it and its own updater owns
-version changes on every machine. The task participates in bootstrap and
-`packages:install`; it applies the cask only when missing. Existing Homebrew pins
-remain local Homebrew state. Chrome is outside the package drift audit.
+Chrome's cask declaration applies in the `chrome-install` environment.
+The `chrome:install` task enables that environment for `apply` during bootstrap
+and `packages:install`. Chrome handles updates on every machine. Prune recognizes
+the declaration across environments. Existing Homebrew pins remain local
+Homebrew state. The normal package drift audit excludes Chrome.
 
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.

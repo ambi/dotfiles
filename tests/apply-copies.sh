@@ -130,19 +130,14 @@ run_test_mise tasks validate >"$TEST_DIR/tasks-validation" 2>&1
 run_test_mise run --dry-run vscode:install >"$TEST_DIR/extensions-plan" 2>&1
 grep -q -- '--install-extension "golang.go"' "$TEST_DIR/extensions-plan"
 
-# Chrome is installed on fresh machines without joining the bulk upgrade set.
-# Extract the declared package section from both profiles to catch regressions.
-for mise_config in "$DEST/.config/mise/config.toml" "$DEST/.config/mise/config.personal.toml"; do
-    if awk '/^\[bootstrap.packages\]$/ { in_packages = 1; next }
-        /^\[/ { in_packages = 0 }
-        in_packages && /brew-cask:google-chrome/ { found = 1 }
-        END { exit !found }' "$mise_config"; then exit 1; fi
-done
+# The Chrome declaration protects it from prune. Its environment enables installation.
+grep -q '^"brew-cask:google-chrome" = .*env = "chrome-install"' "$DEST/.config/mise/config.toml"
+if grep -q '^"brew-cask:google-chrome" =' "$DEST/.config/mise/config.personal.toml"; then exit 1; fi
 run_test_mise run --dry-run bootstrap >"$TEST_DIR/bootstrap-plan" 2>&1
-grep -q 'mise bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
+grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
 grep -q 'mise exec npm:skills -- skills add' "$TEST_DIR/bootstrap-plan"
 run_test_mise run --dry-run packages:install >"$TEST_DIR/packages-plan" 2>&1
-grep -q 'mise bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/packages-plan"
+grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/packages-plan"
 run_test_mise run --dry-run packages:upgrade >"$TEST_DIR/upgrade-plan" 2>&1
 grep -q 'mise bootstrap packages upgrade --yes' "$TEST_DIR/upgrade-plan"
 if grep -q 'google-chrome' "$TEST_DIR/upgrade-plan"; then exit 1; fi
