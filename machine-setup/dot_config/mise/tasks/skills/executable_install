@@ -1,0 +1,102 @@
+#!/bin/sh
+#MISE description="Link and verify the declared external Agent Skills"
+set -eu
+
+cd "$HOME"
+skills_dir="$HOME/.agents/skills"
+skills_config="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/conf.d/skills.toml"
+legacy_lock="$HOME/.agents/.skill-lock.json"
+if [ ! -f "$legacy_lock" ]; then
+    legacy_lock=/dev/null
+fi
+
+declared=$(DOTFILES_SKILLS_CONFIG="$skills_config" chezmoi execute-template \
+    '{{ (fromToml (include (env "DOTFILES_SKILLS_CONFIG"))).skills | toJson }}') || exit 2
+available=$(mise skills ls --json) || exit 2
+skills=$(jq -nr --argjson declared "$declared" --argjson available "$available" \
+    --slurpfile legacy "$legacy_lock" '
+    ($declared // {}) | to_entries[]
+    | . as $skill
+    | ($legacy[0].skills[$skill.key].source == ($skill.value.source | sub("^github:"; ""))) as $migrate
+    | [$skill.key, $migrate, (first($available[]
+        | select(.name == $skill.key and .tool == $skill.value.source)
+        | .path) // "")]
+    | @tsv
+') || exit 2
+
+check_links() {
+    link_status=0
+    while IFS="$(printf '\t')" read -r name migrate path; do
+        [ -n "$name" ] || continue
+        target="$skills_dir/$name"
+        if [ -z "$path" ] || [ ! -f "$target/SKILL.md" ] || [ "$(readlink "$target")" != "$path" ]; then
+            printf 'External Agent Skill %s is missing or points at a different installation\n' "$name" >&2
+            link_status=1
+        fi
+    done <<EOF
+$skills
+EOF
+    return "$link_status"
+}
+
+if [ "${1-}" = "--check" ]; then
+    status=0
+    check_links || status=$?
+    stale=$(jq -r --argjson declared "$declared" '
+        (.skills // {}) | to_entries[] | .key as $name
+        | select(($name | test("^[a-z0-9][a-z0-9-]*$")) and .value.source != null
+            and (($declared // {}) | has($name) | not))
+        | $name
+    ' "$legacy_lock") || exit 2
+    while IFS= read -r name; do
+        [ -n "$name" ] || continue
+        target="$skills_dir/$name"
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            printf 'Undeclared legacy Agent Skill %s is still installed\n' "$name" >&2
+            status=1
+        fi
+    done <<EOF
+$stale
+EOF
+    exit "$status"
+fi
+
+# Verify every replacement before moving legacy installs out of the active tree.
+status=0
+while IFS="$(printf '\t')" read -r name migrate path; do
+    [ -n "$name" ] || continue
+    if [ -z "$path" ] || [ ! -f "$path/SKILL.md" ]; then
+        printf 'External Agent Skill %s was not fetched\n' "$name" >&2
+        status=1
+    fi
+done <<EOF
+$skills
+EOF
+[ "$status" -eq 0 ] || exit "$status"
+
+backup=
+while IFS="$(printf '\t')" read -r name migrate path; do
+    [ -n "$name" ] || continue
+    target="$skills_dir/$name"
+    if [ "$migrate" = true ] && [ -d "$target" ] && [ ! -L "$target" ]; then
+        if [ -z "$backup" ]; then
+            backup=$(mktemp -d "$HOME/.agents/skills-before-mise.XXXXXX")
+            printf 'Previous Agent Skills are saved in %s\n' "$backup"
+        fi
+        mv "$target" "$backup/"
+    fi
+done <<EOF
+$skills
+EOF
+
+if ! mise skills sync --global || ! check_links; then
+    if [ -n "$backup" ]; then
+        for previous in "$backup"/*; do
+            target="$skills_dir/${previous##*/}"
+            if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+                mv "$previous" "$target"
+            fi
+        done
+    fi
+    exit 1
+fi

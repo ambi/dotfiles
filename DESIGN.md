@@ -3,14 +3,14 @@
 ## Source and deployed files
 
 This repository is the source of shared configuration.
-`chezmoi apply` deploys tracked configuration from `home/` into the home directory as regular files.
-The one managed symlink connects two runtime directories inside `$HOME`; it never points back into the repository.
+`chezmoi apply` deploys ordinary configuration files and renders the templates
+in `machine-setup/`. It also installs the global mise configuration and runs setup.
 
 Editing a deployed file does not modify the repository's working tree, so an uncommitted local configuration experiment does not prevent `git pull`.
-The next `chezmoi apply` detects the difference and requires a choice between replacing the local edit and promoting it into shared configuration.
+Use `chezmoi diff` to review configuration differences before applying changes.
 
-When a deployed regular-file change should be shared by every machine, import it with `chezmoi re-add` and commit the source change.
-Frequently edited shared files remain regular source files so this workflow also applies to `.zprofile`, `.zshrc`, `.gitconfig`, and mise's package declarations.
+When a deployed configuration change should be shared by every machine, import it with `chezmoi re-add` and commit the source change.
+Frequently edited shared files remain regular source files so this workflow also applies to `.zprofile`, `.zshrc`, and `.gitconfig`.
 Templates are limited to generated machine fragments and bootstrap logic.
 Do not import temporary experiments or machine-only changes.
 
@@ -19,10 +19,10 @@ Do not import temporary experiments or machine-only changes.
 Machine-specific configuration is split between generated fragments and unmanaged local extension files.
 
 - **Generated fragments:** Files rendered from Git identity, a proxy, the Homebrew prefix, and other template data that shared configuration needs to load.
-- **Local extension files:** Arbitrary configuration loaded by shared files but intentionally left unmanaged by chezmoi.
+- **Local extension files:** Arbitrary configuration loaded by shared files and owned by the machine.
 
 The generated fragments are `~/.config/dotfiles/shellenv.zsh`, `~/.config/git/machine.inc`, and mise's small `miserc.toml` profile selector.
-Keeping template syntax out of the primary shell and Git files preserves a simple `chezmoi re-add` workflow.
+Keeping template syntax out of the primary shell and Git files lets `chezmoi re-add` copy their edits directly into the checkout.
 
 `.zprofile.local`, `.zshrc.local`, and `.gitconfig.local` are local extension files.
 They are not generated from templates, so users can add any commands or configuration sections without a later `chezmoi apply` overwriting them.
@@ -56,7 +56,8 @@ Homebrew state. The normal package drift audit excludes Chrome.
 
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.
-An onchange script invokes mise's bootstrap phases after the configurations are available.
+Chezmoi installs the global configuration and runs its bootstrap phases.
+Subsequent tool and external Skill releases are installed with `mise up --global`.
 Zsh extensions are Git checkouts declared in `[bootstrap.repos]` and sourced from the runtime directory under `~/.local/share/zsh`.
 VS Code extensions are arguments of a mise task using the application's CLI directly.
 Delegate installation state and extension updates to VS Code instead of maintaining a custom installer or diff parser.
@@ -68,7 +69,9 @@ Track only intentional, reproducible settings.
 Leave runtime state such as history, sessions, credentials, and caches unmanaged.
 When an application provides a file-managed configuration interface, prefer it over internal storage.
 
-Deploy Agent Skills as regular files under `~/.agents/skills`, then create a link within the home directory so Claude Code can use the same runtime directory.
-That link does not point into the repository, so edits in the deployed tree cannot propagate into the working tree.
-The global mise configuration lists external Agent Skills in `skills:install`.
-The bootstrap task syncs that list via the skills CLI, and `dotfiles-diff` reads the same list to detect drift.
+Global `conf.d/dotfiles.toml` defines a mise group that copies locally authored
+Agent Skills from `skills/` in the checkout into `~/.agents/skills`.
+Global `conf.d/skills.toml` declares the GitHub sources for external Skills.
+mise links their downloaded contents in the same directory and bootstrap checks
+the links against the declarations. Claude Code shares the directory through
+`~/.claude/skills`.

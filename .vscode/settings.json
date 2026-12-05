@@ -1,18 +1,15 @@
 {
   "files.associations": {
-    // Chezmoi source names do not retain the deployed file's recognizable name.
-    "**/Brewfile.personal": "ruby",
-    "**/home/dot_gemrc": "yaml",
-    "**/home/dot_gitconfig": "ini",
-    "**/home/dot_zprofile": "shellscript",
-    "**/home/dot_zshrc": "shellscript",
-    "**/home/dot_config/bat/config": "properties",
-    "**/home/dot_config/ghostty/config": "ini",
-    "**/home/dot_config/git/ignore": "ignore",
-    "**/home/dot_config/git/machine.inc.tmpl": "ini",
+    "**/machine-setup/dot_gemrc": "yaml",
+    "**/machine-setup/dot_gitconfig": "ini",
+    "**/machine-setup/dot_zprofile": "shellscript",
+    "**/machine-setup/dot_zshrc": "shellscript",
+    "**/machine-setup/dot_config/bat/config": "properties",
+    "**/machine-setup/dot_config/ghostty/config": "ini",
+    "**/machine-setup/dot_config/git/ignore": "ignore",
+    "**/machine-setup/dot_config/git/machine.inc.tmpl": "ini",
     "*.sh.tmpl": "shellscript",
     "*.zsh.tmpl": "shellscript",
-    "*.toml.tmpl": "toml",
-    ".chezmoiignore": "ignore"
+    "*.toml.tmpl": "toml"
   }
 }

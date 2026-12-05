@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+export PATH="$HOME/.local/bin:$PATH"
+minimum_version={{ (fromToml (include "dot_config/mise/config.toml")).min_version | quote }}
+
+if ! mise_bin=$(command -v mise); then
+    installer=$(mktemp)
+    trap 'rm -f "$installer"' EXIT
+    curl -fsSL https://mise.run -o "$installer"
+    MISE_VERSION="v$minimum_version" sh "$installer"
+    exit 0
+fi
+
+installed_version=$(MISE_NO_CONFIG=1 "$mise_bin" version)
+installed_version=${installed_version%% *}
+if [ "$(printf '%s\n' "$minimum_version" "$installed_version" | sort -V | head -n 1)" = "$minimum_version" ]; then
+    exit 0
+fi
+
+if [ "$mise_bin" != "$HOME/.local/bin/mise" ] || [ -L "$mise_bin" ]; then
+    printf 'mise %s or newer is required. Update %s through its package manager.\n' "$minimum_version" "$mise_bin" >&2
+    exit 1
+fi
+
+MISE_NO_CONFIG=1 "$mise_bin" self-update "$minimum_version" --yes --no-plugins

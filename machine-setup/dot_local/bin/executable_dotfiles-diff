@@ -35,11 +35,6 @@ if ! REPO=$(chezmoi execute-template '{{ .chezmoi.workingTree }}'); then
     exit 2
 fi
 
-if [ ! -d "$REPO" ]; then
-    report_error "chezmoi working tree does not exist: $REPO"
-    exit 2
-fi
-
 section "chezmoi-managed files and scripts"
 if chezmoi_status=$(chezmoi status --no-pager 2>&1); then
     if [ -n "$chezmoi_status" ]; then
@@ -57,10 +52,23 @@ else
     report_error "chezmoi status failed"
 fi
 
-section "mise tools"
 if ! command -v mise >/dev/null 2>&1; then
     report_drift "mise is not installed"
 else
+    section "locally authored Agent Skills"
+    if dotfiles_plan=$(mise -C "$HOME" dot diff "$HOME/.agents/skills" 2>&1); then
+        if [ -n "$dotfiles_plan" ]; then
+            printf '%s\n' "$dotfiles_plan"
+            report_drift "local Agent Skills have unapplied changes"
+        else
+            ok "local Agent Skills match the checkout"
+        fi
+    else
+        printf '%s\n' "$dotfiles_plan" >&2
+        report_error "mise dot diff failed"
+    fi
+
+    section "mise tools"
     if mise_missing=$(mise -C "$REPO" ls --missing 2>&1); then
         if [ -n "$mise_missing" ]; then
             printf '%s\n' "$mise_missing"
@@ -89,7 +97,7 @@ else
         section "mise bootstrap $resource"
         if ! command -v jq >/dev/null 2>&1; then
             report_error "jq is required to inspect mise bootstrap $resource"
-        elif bootstrap_status=$(mise -C "$REPO" bootstrap "$resource" status --json 2>&1); then
+        elif bootstrap_status=$(mise -C "$HOME" bootstrap "$resource" status --json 2>&1); then
             printf '%s\n' "$bootstrap_status" >"$AUDIT_TEMP_DIR/bootstrap-$resource.json"
             if jq -e 'all(.. | objects | select(has("state"));
                 .state == "installed" or .state == "current")' \
@@ -112,49 +120,19 @@ else
 fi
 
 section "external Agent Skills"
-if ! command -v mise >/dev/null 2>&1 ||
-    ! mise -C "$REPO" where npm:skills >/dev/null 2>&1; then
-    report_drift "the Agent Skills CLI is not installed"
-elif ! command -v jq >/dev/null 2>&1; then
-    report_error "jq is required to inspect installed Agent Skills"
-else
-    EXPECTED_SKILLS="$AUDIT_TEMP_DIR/expected-skills"
-    EXPECTED_SKILLS_UNSORTED="$AUDIT_TEMP_DIR/expected-skills-unsorted"
-    ACTUAL_SKILLS="$AUDIT_TEMP_DIR/actual-skills"
-    ACTUAL_SKILLS_UNSORTED="$AUDIT_TEMP_DIR/actual-skills-unsorted"
-    SKILLS_JSON="$AUDIT_TEMP_DIR/skills.json"
-
-    if declared_skills=$(chezmoi execute-template \
-        '{{ (index (fromToml (include "dot_config/mise/config.toml")).tasks "skills:install").run | toJson }}') &&
-        printf '%s\n' "$declared_skills" |
-            jq -r '.[] | .args[0] as $source | .args[1:][] | [$source, .] | @tsv' >"$EXPECTED_SKILLS_UNSORTED"; then
-        sort "$EXPECTED_SKILLS_UNSORTED" >"$EXPECTED_SKILLS"
+if command -v mise >/dev/null 2>&1; then
+    skills_check="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/tasks/skills/install"
+    if [ ! -x "$skills_check" ]; then
+        report_drift "the external Agent Skills task is missing"
+    elif "$skills_check" --check; then
+        ok "declared external Agent Skills are linked"
     else
-        report_error "could not read the external Agent Skills declaration"
-    fi
-
-    if skills_json=$(MISE_EXEC_AUTO_INSTALL=false mise -C "$REPO" exec npm:skills -- skills list --global --json 2>&1); then
-        printf '%s\n' "$skills_json" >"$SKILLS_JSON"
-        if jq -r '.[] | select(.source != null) | [.source, .name] | @tsv' "$SKILLS_JSON" >"$ACTUAL_SKILLS_UNSORTED"; then
-            sort "$ACTUAL_SKILLS_UNSORTED" >"$ACTUAL_SKILLS"
-            if [ -f "$EXPECTED_SKILLS" ]; then
-                if diff -u --label repository --label installed "$EXPECTED_SKILLS" "$ACTUAL_SKILLS"; then
-                    ok "installed external skills match the mise configuration"
-                else
-                    diff_status=$?
-                    if [ "$diff_status" -eq 1 ]; then
-                        report_drift "external Agent Skills differ"
-                    else
-                        report_error "could not compare external Agent Skills"
-                    fi
-                fi
-            fi
+        check_status=$?
+        if [ "$check_status" -eq 1 ]; then
+            report_drift "external Agent Skills differ"
         else
-            report_error "could not parse the Agent Skills list"
+            report_error "could not check external Agent Skills"
         fi
-    else
-        printf '%s\n' "$skills_json" >&2
-        report_error "could not list installed Agent Skills"
     fi
 fi
 

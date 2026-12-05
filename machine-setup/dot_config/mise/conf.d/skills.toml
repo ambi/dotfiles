@@ -1,0 +1,29 @@
+[skills]
+ask-matt = { source = "github:mattpocock/skills", path = "skills/engineering/ask-matt" }
+code-review = { source = "github:mattpocock/skills", path = "skills/engineering/code-review" }
+codebase-design = { source = "github:mattpocock/skills", path = "skills/engineering/codebase-design" }
+diagnosing-bugs = { source = "github:mattpocock/skills", path = "skills/engineering/diagnosing-bugs" }
+domain-modeling = { source = "github:mattpocock/skills", path = "skills/engineering/domain-modeling" }
+grill-me = { source = "github:mattpocock/skills", path = "skills/productivity/grill-me" }
+grill-with-docs = { source = "github:mattpocock/skills", path = "skills/engineering/grill-with-docs" }
+grilling = { source = "github:mattpocock/skills", path = "skills/productivity/grilling" }
+handoff = { source = "github:mattpocock/skills", path = "skills/productivity/handoff" }
+implement = { source = "github:mattpocock/skills", path = "skills/engineering/implement" }
+improve-codebase-architecture = { source = "github:mattpocock/skills", path = "skills/engineering/improve-codebase-architecture" }
+prototype = { source = "github:mattpocock/skills", path = "skills/engineering/prototype" }
+research = { source = "github:mattpocock/skills", path = "skills/engineering/research" }
+# Keep the last revision before upstream removed this skill.
+resolving-merge-conflicts = { source = "github:mattpocock/skills", path = "skills/engineering/resolving-merge-conflicts", ref = "153fc1b93de6584562765cdce299324e1ff9e661" }
+setup-matt-pocock-skills = { source = "github:mattpocock/skills", path = "skills/engineering/setup-matt-pocock-skills" }
+tdd = { source = "github:mattpocock/skills", path = "skills/engineering/tdd" }
+teach = { source = "github:mattpocock/skills", path = "skills/productivity/teach" }
+to-questionnaire = { source = "github:mattpocock/skills", path = "skills/productivity/to-questionnaire" }
+to-spec = { source = "github:mattpocock/skills", path = "skills/engineering/to-spec" }
+to-tickets = { source = "github:mattpocock/skills", path = "skills/engineering/to-tickets" }
+triage = { source = "github:mattpocock/skills", path = "skills/engineering/triage" }
+wait-what = { source = "github:mattpocock/skills", path = "skills/productivity/wait-what" }
+wayfinder = { source = "github:mattpocock/skills", path = "skills/engineering/wayfinder" }
+wizard = { source = "github:mattpocock/skills", path = "skills/engineering/wizard" }
+writing-for-agents = { source = "github:mattpocock/skills", path = "skills/productivity/writing-for-agents" }
+
+ax = { source = "github:yusukebe/ax", path = "skills/ax" }

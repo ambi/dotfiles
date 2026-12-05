@@ -1,0 +1,12 @@
+#!/bin/sh
+# global-config-hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
+# personal-config-hash: {{ include "dot_config/mise/config.personal.toml" | sha256sum }}
+# profile-hash: {{ includeTemplate "dot_config/mise/miserc.toml.tmpl" . | sha256sum }}
+# skills-config-hash: {{ include "dot_config/mise/conf.d/skills.toml" | sha256sum }}
+# skills-task-hash: {{ include "dot_config/mise/tasks/skills/executable_install" | sha256sum }}
+# local-skills-config-hash: {{ includeTemplate "dot_config/mise/conf.d/dotfiles.toml.tmpl" . | sha256sum }}
+# local-skills-task-hash: {{ includeTemplate "dot_config/mise/tasks/skills/executable_local.tmpl" . | sha256sum }}
+set -eu
+
+export PATH="$HOME/.local/bin:$PATH"
+mise -C "$HOME" bootstrap --only packages,repos,tools,task --yes

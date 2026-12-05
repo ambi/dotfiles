@@ -1,8 +1,10 @@
 # dotfiles
 
-Managed with [chezmoi](https://www.chezmoi.io/).
-Tracked configuration lives under `home/`, and `chezmoi apply` normally deploys regular-file copies into `$HOME`.
-The repository therefore remains clean when an application or a user edits a deployed file.
+- `machine-setup/` contains the files [chezmoi](https://www.chezmoi.io/) deploys
+  into `$HOME`, including shared configuration, machine-specific templates,
+  and the global [mise](https://mise.jdx.dev/) configuration.
+- `skills/` contains locally authored Agent Skills that mise copies directly
+  from the checkout.
 
 The detailed rationale and the boundary between shared and machine-specific settings are documented in [DESIGN.md](DESIGN.md).
 
@@ -17,31 +19,45 @@ sh -c "$(curl -fsLS https://get.chezmoi.io)" -- \
 
 The bootstrap installer runs a temporary chezmoi binary and removes it after the apply.
 The initial run prompts for the Git name, email address, optional HTTP proxy, and whether to install personal packages.
-The before script installs mise when necessary. The after scripts install the
-mise-managed chezmoi binary, tools, applications, fonts, Zsh plugins, VS Code extensions, and Agent Skills.
-Homebrew itself is no longer required for this setup. mise 2026.10.9 or newer is required.
+The before script installs the required mise release or updates an older
+standalone copy at `~/.local/bin/mise`. Chezmoi deploys the configuration and
+invokes the software bootstrap when its declarations change.
+mise installs chezmoi itself, tools, applications,
+fonts, Zsh plugins, VS Code extensions, and Agent Skills.
+Setup requires mise 2026.12.3 or newer and works without Homebrew.
+If an older standalone mise already refuses to load the new configuration, run
+`MISE_NO_CONFIG=1 mise self-update 2026.12.3 --no-plugins`.
+Naming the release skips mise's minimum-release-age filter.
 Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 
 ## Daily operations
 
+After setup, run `mise up --global` from any directory to update CLI tools and
+external Agent Skills. The global configuration in `~/.config/mise/` supplies
+both lists.
+
 | Task | Command |
 |---|---|
-| Pull and deploy repository updates | `git pull && chezmoi apply` |
-| Preview deployed-file changes | `chezmoi diff` |
+| Deploy changes under `machine-setup/` | `git pull && chezmoi apply` from the checkout |
+| Preview configuration changes | `chezmoi diff` |
 | Audit all managed local state | `dotfiles-diff` |
-| Edit the source and deploy it | `chezmoi edit --apply ~/.zshrc` |
-| Import a regular deployed file | `chezmoi re-add ~/.config/foo` |
-| Update external skills | `mise exec npm:skills -- skills update -g -y` |
-| Upgrade mise tools | `mise upgrade` |
+| Edit and deploy a shared configuration file | `chezmoi edit --apply ~/.zshrc` |
+| Import an edited configuration file into the checkout | `chezmoi re-add ~/.vimrc` |
+| Preview locally authored Skill changes | `mise dot diff ~/.agents/skills` |
+| Deploy locally authored Skills from the checkout | `mise run skills:local` |
+| Preview external Skill upgrades | `mise skills upgrade --global --dry-run` |
+| Upgrade global CLI tools and external Agent Skills | `mise up --global` |
+| Upgrade tools, external skills, apps, fonts, Zsh plugins, and VS Code extensions | `mise run workstation:update` |
 | Upgrade applications and fonts | `mise run packages:upgrade` |
 | Upgrade Zsh plugins | `mise run zsh:update` |
 | List installed VS Code extensions | `mise run vscode:list` |
 | Upgrade installed VS Code extensions | `mise run vscode:upgrade` |
-| Check source and destination consistency | `chezmoi verify` / `chezmoi doctor` |
-| Run repository checks | `mise run check` |
+| Check shared configuration state | `chezmoi verify` |
+| Run repository checks | `mise run check` from the checkout |
 
-`dotfiles-diff` compares chezmoi-managed targets, mise tools and bootstrap
-packages/repos, and external Agent Skills with the repository.
+`dotfiles-diff` checks chezmoi-managed files and pending setup scripts,
+locally authored Skill contents, tools, bootstrap packages and repos, external
+Skill links, and legacy external Skill installations that are no longer declared.
 It does not install, update, or remove software, and exits with 0 when everything
 matches, 1 when it finds drift, and 2 when a check cannot complete.
 The cask status check may fetch package metadata over the network.
@@ -51,10 +67,8 @@ Chrome is installed by a dedicated task and is also outside the package audit.
 VS Code extensions are managed by the editor's CLI; their installed set is not
 compared automatically with the task's declarations.
 
-Editing a deployed file changes only the copy under `$HOME`.
-Chezmoi reports that difference, and `chezmoi apply` asks before replacing a locally modified target.
-
-For a regular managed file, import an existing deployed change into the repository explicitly:
+Editing a deployed file changes only the copy under `$HOME`. Review differences
+or import a change that belongs in the shared configuration:
 
 ```shell
 chezmoi diff ~/.vimrc
@@ -62,23 +76,17 @@ chezmoi re-add ~/.vimrc
 git diff
 ```
 
-`.zprofile`, `.zshrc`, and `.gitconfig` are regular managed files, so the same `re-add` workflow applies to them:
-
-```shell
-chezmoi diff ~/.zprofile
-chezmoi re-add ~/.zprofile
-git diff
-```
-
-Use these import operations only when the change should become shared configuration.
-Generated files remain templates and should not be edited or re-added directly.
+The same commands work for `.zprofile`, `.zshrc`, and `.gitconfig`.
+Run apply in a terminal to review any overwrite prompts.
+For generated files, change the chezmoi prompt values or templates.
 
 ## Machine-specific settings
 
-The generated chezmoi configuration stores the values needed to render two machine-specific fragments:
+The generated chezmoi configuration stores the values needed to render three machine-specific fragments:
 
 - `~/.config/dotfiles/shellenv.zsh` contains the Homebrew environment and optional proxy.
 - `~/.config/git/machine.inc` contains Git identity, the ghq root, and optional proxy.
+- `~/.config/mise/miserc.toml` selects the mise package profile.
 
 `.zprofile` and `.gitconfig` load these fragments, while the frequently edited shared files remain regular files.
 
@@ -115,7 +123,6 @@ The completions `src` directory is added before `compinit`, autosuggestions are
 sourced afterwards, and syntax highlighting is sourced last.
 Applying dotfiles does not pull new plugin versions; use `mise run zsh:update`.
 
-`fzf` stays installed for the commands and tools that invoke it, but its shell integration is not loaded, so it leaves the key bindings alone.
 History search is zsh's own prefix search on `^P` and `^N`.
 Run `y` instead of `yazi` when the shell should change to Yazi's final directory on exit.
 The prompt reports the current Git branch, an in-progress operation such as a merge or rebase, a yellow `!` for staged changes, and a red `+` for unstaged ones.
@@ -127,33 +134,44 @@ Untracked files are excluded so the check never scans beyond the index and track
 Only portable, intentional settings are tracked.
 Application history, sessions, credentials, caches, and generated state stay local.
 
-- Karabiner and VS Code settings are regular chezmoi-managed copies.
+- Chezmoi deploys Karabiner and VS Code settings as regular files on macOS.
 - `~/.claude/settings.json` is not tracked because its local UI state and plugin enablement do not make plugin installation reproducible.
 
 ## Claude Code and Agent Skills
 
 `~/.claude` contains history, sessions, and other application state, so only selected files are managed.
 
-- `home/dot_agents/skills/` contains locally authored skills, deployed as regular files.
-- `home/dot_config/mise/config.toml` installs Node.js, Bun, and `npm:skills`. Its `skills:install` task lists the external skills and syncs them using the [skills CLI](https://github.com/vercel-labs/skills).
-- `home/dot_claude/symlink_skills.tmpl` points `~/.claude/skills` at the shared runtime directory `~/.agents/skills`; it does not link `$HOME` back into this repository.
+Chezmoi installs the global mise configuration and links `~/.claude/skills`
+to `~/.agents/skills`. The global `conf.d/dotfiles.toml` defines the local Skill
+group. To try changes before committing, edit files under `skills/`, review
+`mise dot diff ~/.agents/skills`, then run `mise run skills:local` in a terminal
+to review any overwrite prompts. The task copies each Skill and its supporting files.
 
-The CLI records external sources and update state in `~/.agents/.skill-lock.json`.
-To add a skill, edit `skills:install` in `config.toml` and run `chezmoi apply`.
-Run `mise run skills:install` to sync the deployed list on its own.
-To remove a skill, delete it from the list and run `mise exec npm:skills -- skills remove -g <name> -y`.
+Global `conf.d/skills.toml` uses mise's experimental
+[`[skills]` declarations](https://mise.jdx.dev/dev-tools/packslip-resources.html#skills-from-a-repository)
+for external Skills. mise fetches their GitHub contents and links them into
+`~/.agents/skills/`. To add or remove an external Skill, edit
+`machine-setup/dot_config/mise/conf.d/skills.toml` and run `chezmoi apply`.
+The upgrade dry-run shows the old and new commits. In the source repository,
+use `git diff OLD NEW -- SKILL_PATH` to inspect the files for one Skill.
+The archived `resolving-merge-conflicts` skill uses its last upstream revision.
+During migration, recognized copies from the previous external installer are saved
+under `~/.agents/skills-before-mise.*` before mise links their replacements.
+Setup verifies that every declared external Skill has a working link.
+If GitHub's anonymous API limit interrupts a download, see
+[mise's GitHub authentication options](https://mise.jdx.dev/dev-tools/github-tokens.html).
+Then retry from your home directory with `mise install && mise run skills:install`.
 
 ## Package management
 
-`home/dot_config/mise/config.toml` and `config.personal.toml` are ordinary files
-deployed as copies. After `mise use -g TOOL`, copy `~/.config/mise/config.toml`
-back into the repository, or run:
+`machine-setup/dot_config/mise/` supplies the global mise configuration and
+profile declarations. After `mise use -g TOOL`, import the change into the checkout:
 
 ```shell
 chezmoi re-add ~/.config/mise/config.toml
 ```
 
-Only `miserc.toml` is generated: it selects mise's `personal` environment when
+`miserc.toml` selects mise's `personal` environment when
 `installPersonalPackages` is enabled. That loads `config.personal.toml` in every
 directory, while `mise use -g` continues writing to the common `config.toml`.
 `MISE_ENV`, `mise -E`, and project environment selections can override the machine
@@ -168,7 +186,8 @@ default. Check the active files with `mise config` when using those overrides.
 | Personal Steam installation | `config.personal.toml` bootstrap packages |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
-| External Agent Skills | `skills:install` task in the global `config.toml` |
+| Locally authored Agent Skills | Global `conf.d/dotfiles.toml` |
+| External Agent Skills | Global `conf.d/skills.toml` |
 | Repository validators | Repository-local `mise.toml` |
 
 The [Conda backend](https://mise.jdx.dev/dev-tools/backends/conda.html) installs
@@ -186,11 +205,9 @@ The [`rex-app` cask](https://formulae.brew.sh/cask/rex-app) requires macOS 15
 or newer. mise installs the cask's CLI link and shell completions.
 Rex can also update itself.
 
-Changing either global configuration, the profile selector, or the repository
-configuration reruns one `mise bootstrap` command for packages, repos, tools, and
-the bootstrap task. The task calls `chrome:install`, `vscode:install`, and
-`skills:install` after the declared apps and tools are available. The skills task
-syncs the declared skills with their upstream repositories on each bootstrap run.
+When software declarations change, `chezmoi apply` reruns mise's global
+bootstrap to install missing packages, repos, CLI tools, and skills. The
+bootstrap task also sets up Chrome and VS Code extensions.
 VS Code receives all declared extension IDs in one CLI invocation and decides
 which are already installed. No separate extension installer or parser is maintained.
 `vscode:upgrade` uses the native `--update-extensions` command, which updates all
@@ -250,11 +267,11 @@ mise installation hook. Subsequent ax updates use `mise upgrade github:yusukebe/
 
 ```shell
 mise outdated
-mise upgrade
+mise up --global
 ```
 
 The tracked tools are pinned to moving targets such as `latest` and `lts`, so `mise upgrade` installs the newest matching version without any configuration edit.
-Run it from the repository root to cover the global tools and the repository-local `mise.toml` in one pass; elsewhere it covers only the global set.
+Use `mise up` in the checkout to also update repository validators.
 Use `mise upgrade --bump` only for tools pinned to a fixed version, because it rewrites the version in the configuration file.
 `mise prune` removes installed versions that no configuration references any more.
 
@@ -281,11 +298,10 @@ the declaration across environments. An existing Homebrew-owned
 Chrome should stay pinned with `brew pin --cask google-chrome`; this does not
 stop Chrome's own updater. mise does not create or transfer Homebrew pins.
 
-### External agent skills
+### Agent Skills
 
 ```shell
-mise exec npm:skills -- skills update -g -y
+mise skills upgrade --global
 ```
 
-These upgrades do not modify this repository, so nothing needs to be committed or
-re-applied unless the source declarations change.
+Use this command to update only external Skills.

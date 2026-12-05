@@ -1,4 +1,4 @@
-min_version = "2026.10.9"
+min_version = "2026.12.3"
 
 [tools]
 ast-grep = "latest"
@@ -24,15 +24,22 @@ lazygit = "latest"
 lima = { version = "latest", os = ["macos/arm64"] }
 node = "lts"
 "npm:@typespec/compiler" = "latest"
-"npm:skills" = "latest"
 ripgrep = "latest"
 uv = "latest"
 yazi = "latest"
 yq = "latest"
 zoxide = "latest"
 
+[settings]
+experimental = true
+
 [settings.npm]
 bun = true
+
+[settings.skills]
+dir = ".agents/skills"
+auto_sync = true
+prune = true
 
 [bootstrap.brew]
 adopt = true
@@ -64,50 +71,17 @@ run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
 description = "Install Chrome, VS Code extensions, and Agent Skills after bootstrap packages and tools"
-depends = ["chrome:install", "vscode:install", "skills:install"]
+depends = ["chrome:install", "vscode:install", "skills:local", "skills:install"]
 
-[tasks."skills:install"]
-description = "Sync the declared global Agent Skills"
+[tasks."workstation:update"]
+description = "Upgrade global tools, Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
+dir = "~"
 run = [
-  { task = "skills:add", args = [
-    "mattpocock/skills",
-    "ask-matt",
-    "code-review",
-    "codebase-design",
-    "diagnosing-bugs",
-    "domain-modeling",
-    "grill-me",
-    "grill-with-docs",
-    "grilling",
-    "handoff",
-    "implement",
-    "improve-codebase-architecture",
-    "prototype",
-    "research",
-    "resolving-merge-conflicts",
-    "setup-matt-pocock-skills",
-    "tdd",
-    "teach",
-    "to-questionnaire",
-    "to-spec",
-    "to-tickets",
-    "triage",
-    "wait-what",
-    "wayfinder",
-    "wizard",
-    "writing-for-agents",
-  ] },
-  { task = "skills:add", args = ["yusukebe/ax", "ax"] },
+  "mise up --global",
+  { task = "packages:upgrade" },
+  { task = "zsh:update" },
+  { task = "vscode:upgrade" },
 ]
-
-[tasks."skills:add"]
-hide = true
-run = '''
-#!/bin/sh
-source=$1
-shift
-exec mise exec npm:skills -- skills add "$source" --skill "$@" --global --agent claude-code --yes
-'''
 
 [tasks."chrome:install"]
 description = "Install Chrome if missing. Chrome handles its own updates."
