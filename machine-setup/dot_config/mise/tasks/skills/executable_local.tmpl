@@ -1,0 +1,27 @@
+#!/bin/sh
+#MISE description="Deploy locally authored Agent Skills from the dotfiles checkout"
+#MISE raw=true
+set -eu
+
+cd "$HOME"
+checkout={{ .chezmoi.workingTree | quote }}
+skills_dir="$HOME/.agents/skills"
+
+# Replace the dangling directory links created by pre-copy deployments.
+for source in "$checkout"/skills/*/SKILL.md; do
+    [ -f "$source" ] || continue
+    skill_dir=${source%/SKILL.md}
+    name=${skill_dir##*/}
+    target="$skills_dir/$name"
+    if [ -L "$target" ]; then
+        if [ ! -e "$target" ] && [ "$(readlink "$target")" = "$checkout/link/.agents/skills/$name" ]; then
+            rm "$target"
+        else
+            printf 'Local Agent Skill %s is blocked by a symlink at %s\n' "$name" "$target" >&2
+            exit 1
+        fi
+    fi
+done
+
+mise dot apply "$skills_dir" "$@"
+mise dot status --missing --json "$skills_dir" >/dev/null

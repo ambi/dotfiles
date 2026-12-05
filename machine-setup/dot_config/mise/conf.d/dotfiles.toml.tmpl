@@ -1,0 +1,5 @@
+[dotfile_groups.local-skills]
+root = {{ joinPath .chezmoi.workingTree "skills" | quote }}
+target = "~/.agents/skills"
+mode = "copy"
+exclude = [".DS_Store", "*~"]
