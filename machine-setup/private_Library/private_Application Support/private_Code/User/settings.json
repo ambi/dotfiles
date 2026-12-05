@@ -44,5 +44,6 @@
     "markdown.extension.tableFormatter.delimiterRowNoPadding": true,
     "markdown.extension.tableFormatter.normalizeIndentation": true,
     "markdown.extension.tableFormatter.enabled": false,
-    "markdown.preview.breaks": true
+    "markdown.preview.breaks": true,
+    "workbench.colorTheme": "Monokai Dimmed"
 }
