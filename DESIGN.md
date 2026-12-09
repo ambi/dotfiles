@@ -53,6 +53,9 @@ The `chrome:install` task enables that environment for `apply` during bootstrap
 and `packages:install`. Chrome handles updates on every machine. Prune recognizes
 the declaration across environments. Existing Homebrew pins remain local
 Homebrew state. The normal package drift audit excludes Chrome.
+Steam's personal declaration applies in the `steam-install` environment in the same way.
+The `steam:install` task enables it only when the `personal` environment is active.
+Steam handles its own updates, and the package drift audit excludes it.
 
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.

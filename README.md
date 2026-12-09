@@ -62,7 +62,7 @@ matches, 1 when it finds drift, and 2 when a check cannot complete.
 The cask status check may fetch package metadata over the network.
 Available package or tool upgrades are not configuration drift.
 Legacy Homebrew packages outside the mise declarations are not audited.
-Chrome is installed by a dedicated task and is also outside the package audit.
+Chrome and Steam are installed by dedicated tasks and are also outside the package audit.
 VS Code extensions are managed by the editor's CLI; their installed set is not
 compared automatically with the task's declarations.
 
@@ -177,7 +177,7 @@ default. Check the active files with `mise config` when using those overrides.
 | Personal FFmpeg and WebP utilities | `config.personal.toml` tools |
 | macOS apps and fonts | `[bootstrap.packages]` with `brew-cask:` entries |
 | Chrome, with updates owned by Chrome itself | `chrome:install` task activates the `chrome-install` environment |
-| Personal Steam installation | `config.personal.toml` bootstrap packages |
+| Personal Steam, with updates owned by Steam itself | `steam:install` task activates the `steam-install` environment |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
 | Locally authored Agent Skills | Global `conf.d/dotfiles.toml` |
@@ -291,6 +291,13 @@ Normal bulk upgrades leave updates to Chrome itself, and prune recognizes
 the declaration across environments. An existing Homebrew-owned
 Chrome should stay pinned with `brew pin --cask google-chrome`; this does not
 stop Chrome's own updater. mise does not create or transfer Homebrew pins.
+
+Steam follows the same pattern on personal machines. Its declaration in
+`config.personal.toml` is active in the `steam-install` environment, and
+`steam:install` applies it during bootstrap and `packages:install`.
+Steam updates itself, so bulk upgrades skip it. mise's `brew-cask:` backend
+does not yet unpack the Steam cask's nested archive, so `steam:install` fails on
+a machine without Steam until mise supports it; install it with Homebrew there.
 
 ### Agent Skills
 

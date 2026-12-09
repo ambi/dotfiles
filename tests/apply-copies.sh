@@ -225,6 +225,8 @@ done
 # Exercise native profile selection without touching the user's mise state.
 run_test_mise config --no-header >"$TEST_DIR/work-configs"
 if grep -q 'config.personal.toml' "$TEST_DIR/work-configs"; then exit 1; fi
+run_test_mise run --dry-run steam:install >"$TEST_DIR/work-steam-plan" 2>&1
+if grep -q 'brew-cask:steam' "$TEST_DIR/work-steam-plan"; then exit 1; fi
 chezmoi --config "$CONFIG" --source "$REPO" --working-tree "$REPO" \
     --destination "$DEST" --override-data "$INTEL_DATA" apply --exclude scripts --force
 run_test_mise config --no-header >"$TEST_DIR/personal-configs"
@@ -250,6 +252,13 @@ grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome
 run_test_mise run --dry-run packages:upgrade >"$TEST_DIR/upgrade-plan" 2>&1
 grep -q 'mise bootstrap packages upgrade --yes' "$TEST_DIR/upgrade-plan"
 if grep -q 'google-chrome' "$TEST_DIR/upgrade-plan"; then exit 1; fi
+
+# Steam is personal, and only its install environment activates the declaration.
+grep -q '^"brew-cask:steam" = .*env = "steam-install"' "$DEST/.config/mise/config.personal.toml"
+steam_install='mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes'
+grep -q "$steam_install" "$TEST_DIR/bootstrap-plan"
+grep -q "$steam_install" "$TEST_DIR/packages-plan"
+if grep -q 'brew-cask:steam' "$TEST_DIR/upgrade-plan"; then exit 1; fi
 
 # `mise use -g` keeps writing the ordinary global file with a profile selected.
 run_test_mise use -g --remove bat >"$TEST_DIR/use-output" 2>&1
