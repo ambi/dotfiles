@@ -55,7 +55,7 @@ adopt = true
 
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
-depends = ["chrome:install"]
+depends = ["chrome:install", "steam:install"]
 run = "mise bootstrap packages apply --yes"
 
 [tasks."packages:upgrade"]
@@ -67,8 +67,8 @@ description = "Update Zsh plugin and external Agent Skill repositories"
 run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
-description = "Install Chrome, VS Code extensions, and Agent Skills after bootstrap packages and tools"
-depends = ["chrome:install", "vscode:install", "skills:local", "skills:install"]
+description = "Install Chrome, Steam, VS Code extensions, and Agent Skills after bootstrap packages and tools"
+depends = ["chrome:install", "steam:install", "vscode:install", "skills:local", "skills:install"]
 
 [tasks.update]
 description = "Upgrade global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
@@ -86,6 +86,16 @@ description = "Install Chrome if missing. Chrome handles its own updates."
 run = '''
 {% if os() == "macos" %}
 mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes
+{% else %}
+true
+{% endif %}
+'''
+
+[tasks."steam:install"]
+description = "Install Steam on personal machines if missing. Steam handles its own updates."
+run = '''
+{% if os() == "macos" and mise_env is defined and "personal" in mise_env %}
+mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes
 {% else %}
 true
 {% endif %}
