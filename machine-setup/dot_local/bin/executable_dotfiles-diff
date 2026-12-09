@@ -125,7 +125,7 @@ if command -v mise >/dev/null 2>&1; then
     if [ ! -x "$skills_check" ]; then
         report_drift "the external Agent Skills task is missing"
     elif "$skills_check" --check; then
-        ok "declared external Agent Skills are linked"
+        ok "declared external Agent Skills are installed"
     else
         check_status=$?
         if [ "$check_status" -eq 1 ]; then

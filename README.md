@@ -32,9 +32,9 @@ Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 
 ## Daily operations
 
-After setup, run `mise up --global` from any directory to update CLI tools and
-external Agent Skills. The global configuration in `~/.config/mise/` supplies
-both lists.
+After setup, run `mise run update` from any directory to update CLI tools,
+external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions.
+The global configuration in `~/.config/mise/` supplies the lists.
 
 | Task | Command |
 |---|---|
@@ -45,19 +45,18 @@ both lists.
 | Import an edited configuration file into the checkout | `chezmoi re-add ~/.vimrc` |
 | Preview locally authored Skill changes | `mise dot diff ~/.agents/skills` |
 | Deploy locally authored Skills from the checkout | `mise run skills:local` |
-| Preview external Skill upgrades | `mise skills upgrade --global --dry-run` |
-| Upgrade global CLI tools and external Agent Skills | `mise up --global` |
-| Upgrade tools, external skills, apps, fonts, Zsh plugins, and VS Code extensions | `mise run workstation:update` |
+| Upgrade tools, external skills, apps, fonts, Zsh plugins, and VS Code extensions | `mise run update` |
+| Upgrade global CLI tools only | `mise up --global` |
 | Upgrade applications and fonts | `mise run packages:upgrade` |
-| Upgrade Zsh plugins | `mise run zsh:update` |
+| Upgrade Zsh plugins and external Agent Skill repositories | `mise run repos:update` |
 | List installed VS Code extensions | `mise run vscode:list` |
 | Upgrade installed VS Code extensions | `mise run vscode:upgrade` |
 | Check shared configuration state | `chezmoi verify` |
 | Run repository checks | `mise run check` from the checkout |
 
 `dotfiles-diff` checks chezmoi-managed files and pending setup scripts,
-locally authored Skill contents, tools, bootstrap packages and repos, external
-Skill links, and legacy external Skill installations that are no longer declared.
+locally authored Skill contents, tools, bootstrap packages and repos, and
+whether the installed external Skills match the declarations.
 It does not install, update, or remove software, and exits with 0 when everything
 matches, 1 when it finds drift, and 2 when a check cannot complete.
 The cask status check may fetch package metadata over the network.
@@ -121,7 +120,7 @@ Do not store secrets in tracked files.
 mise clones the three Zsh plugin repositories into `~/.local/share/zsh/`.
 The completions `src` directory is added before `compinit`, autosuggestions are
 sourced afterwards, and syntax highlighting is sourced last.
-Applying dotfiles does not pull new plugin versions; use `mise run zsh:update`.
+Applying dotfiles does not pull new plugin versions; use `mise run repos:update`.
 
 History search is zsh's own prefix search on `^P` and `^N`.
 Run `y` instead of `yazi` when the shell should change to Yazi's final directory on exit.
@@ -147,20 +146,15 @@ group. To try changes before committing, edit files under `skills/`, review
 `mise dot diff ~/.agents/skills`, then run `mise run skills:local` in a terminal
 to review any overwrite prompts. The task copies each Skill and its supporting files.
 
-Global `conf.d/skills.toml` uses mise's experimental
-[`[skills]` declarations](https://mise.jdx.dev/dev-tools/packslip-resources.html#skills-from-a-repository)
-for external Skills. mise fetches their GitHub contents and links them into
-`~/.agents/skills/`. To add or remove an external Skill, edit
-`machine-setup/dot_config/mise/conf.d/skills.toml` and run `chezmoi apply`.
-The upgrade dry-run shows the old and new commits. In the source repository,
-use `git diff OLD NEW -- SKILL_PATH` to inspect the files for one Skill.
-The archived `resolving-merge-conflicts` skill uses its last upstream revision.
-During migration, recognized copies from the previous external installer are saved
-under `~/.agents/skills-before-mise.*` before mise links their replacements.
-Setup verifies that every declared external Skill has a working link.
-If GitHub's anonymous API limit interrupts a download, see
-[mise's GitHub authentication options](https://mise.jdx.dev/dev-tools/github-tokens.html).
-Then retry from your home directory with `mise install && mise run skills:install`.
+External Skills come from Git repositories that `[bootstrap.repos]` clones under
+`~/.local/share/agent-skills/`. The `skills:install` task lists each Skill's
+directory in those repositories and links it into `~/.agents/skills/`.
+It removes links that no declaration names, including those left by mise's
+former `[skills]` support. To add or remove an external Skill, edit the list in
+`machine-setup/dot_config/mise/tasks/skills/executable_install`; for a new
+repository, also add it to `[bootstrap.repos]`. Then run `chezmoi apply`.
+`mise run repos:update` pulls new Skill revisions, and `dotfiles-diff`
+reports missing, broken, or undeclared links.
 
 ## Package management
 
@@ -187,7 +181,7 @@ default. Check the active files with `mise config` when using those overrides.
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
 | Locally authored Agent Skills | Global `conf.d/dotfiles.toml` |
-| External Agent Skills | Global `conf.d/skills.toml` |
+| External Agent Skills | `[bootstrap.repos]` and the `skills:install` task |
 | Repository validators | Repository-local `mise.toml` |
 
 The [Conda backend](https://mise.jdx.dev/dev-tools/backends/conda.html) installs
@@ -283,7 +277,7 @@ Applications, fonts, plugins, and extensions have their own update commands:
 
 ```shell
 mise run packages:upgrade
-mise run zsh:update
+mise run repos:update
 mise run vscode:upgrade
 ```
 
@@ -301,7 +295,7 @@ stop Chrome's own updater. mise does not create or transfer Homebrew pins.
 ### Agent Skills
 
 ```shell
-mise skills upgrade --global
+mise run repos:update
 ```
 
-Use this command to update only external Skills.
+This pulls the external Skill repositories together with the Zsh plugins.

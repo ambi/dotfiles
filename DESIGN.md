@@ -57,7 +57,7 @@ Homebrew state. The normal package drift audit excludes Chrome.
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.
 Chezmoi installs the global configuration and runs its bootstrap phases.
-Subsequent tool and external Skill releases are installed with `mise up --global`.
+Subsequent tool releases are installed with `mise up --global`; `mise run update` also updates external Skills and other software.
 Zsh extensions are Git checkouts declared in `[bootstrap.repos]` and sourced from the runtime directory under `~/.local/share/zsh`.
 VS Code extensions are arguments of a mise task using the application's CLI directly.
 Delegate installation state and extension updates to VS Code instead of maintaining a custom installer or diff parser.
@@ -71,7 +71,11 @@ When an application provides a file-managed configuration interface, prefer it o
 
 Global `conf.d/dotfiles.toml` defines a mise group that copies locally authored
 Agent Skills from `skills/` in the checkout into `~/.agents/skills`.
-Global `conf.d/skills.toml` declares the GitHub sources for external Skills.
-mise links their downloaded contents in the same directory and bootstrap checks
-the links against the declarations. Claude Code shares the directory through
+External Skill repositories are Git checkouts declared in `[bootstrap.repos]`,
+like the Zsh extensions, and the `skills:install` task links the declared Skill
+directories into the same directory.
+mise's `[skills]` declarations are not used because they fetch Skills one by one
+through the GitHub API, which is slow and hits the anonymous rate limit.
+The skills CLI is not used either: beyond copying files it only adds telemetry
+and advisory audit requests, at the cost of a Node.js dependency. Claude Code shares the directory through
 `~/.claude/skills`.

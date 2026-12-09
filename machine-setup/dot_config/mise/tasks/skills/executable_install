@@ -1,102 +1,93 @@
 #!/bin/sh
-#MISE description="Link and verify the declared external Agent Skills"
+#MISE description="Link the declared external Agent Skills from their repositories"
 set -eu
 
-cd "$HOME"
-skills_dir="$HOME/.agents/skills"
-skills_config="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/conf.d/skills.toml"
-legacy_lock="$HOME/.agents/.skill-lock.json"
-if [ ! -f "$legacy_lock" ]; then
-    legacy_lock=/dev/null
-fi
-
-declared=$(DOTFILES_SKILLS_CONFIG="$skills_config" chezmoi execute-template \
-    '{{ (fromToml (include (env "DOTFILES_SKILLS_CONFIG"))).skills | toJson }}') || exit 2
-available=$(mise skills ls --json) || exit 2
-skills=$(jq -nr --argjson declared "$declared" --argjson available "$available" \
-    --slurpfile legacy "$legacy_lock" '
-    ($declared // {}) | to_entries[]
-    | . as $skill
-    | ($legacy[0].skills[$skill.key].source == ($skill.value.source | sub("^github:"; ""))) as $migrate
-    | [$skill.key, $migrate, (first($available[]
-        | select(.name == $skill.key and .tool == $skill.value.source)
-        | .path) // "")]
-    | @tsv
-') || exit 2
-
-check_links() {
-    link_status=0
-    while IFS="$(printf '\t')" read -r name migrate path; do
-        [ -n "$name" ] || continue
-        target="$skills_dir/$name"
-        if [ -z "$path" ] || [ ! -f "$target/SKILL.md" ] || [ "$(readlink "$target")" != "$path" ]; then
-            printf 'External Agent Skill %s is missing or points at a different installation\n' "$name" >&2
-            link_status=1
-        fi
-    done <<EOF
-$skills
+# One line per Skill: its directory under ~/.local/share/agent-skills.
+# [bootstrap.repos] in config.toml clones each repository there.
+declared() {
+    cat <<'EOF'
+mattpocock-skills/skills/engineering/ask-matt
+mattpocock-skills/skills/engineering/code-review
+mattpocock-skills/skills/engineering/codebase-design
+mattpocock-skills/skills/engineering/diagnosing-bugs
+mattpocock-skills/skills/engineering/domain-modeling
+mattpocock-skills/skills/engineering/grill-with-docs
+mattpocock-skills/skills/engineering/implement
+mattpocock-skills/skills/engineering/improve-codebase-architecture
+mattpocock-skills/skills/engineering/prototype
+mattpocock-skills/skills/engineering/research
+mattpocock-skills/skills/engineering/setup-matt-pocock-skills
+mattpocock-skills/skills/engineering/tdd
+mattpocock-skills/skills/engineering/to-spec
+mattpocock-skills/skills/engineering/to-tickets
+mattpocock-skills/skills/engineering/triage
+mattpocock-skills/skills/engineering/wayfinder
+mattpocock-skills/skills/engineering/wizard
+mattpocock-skills/skills/productivity/grill-me
+mattpocock-skills/skills/productivity/grilling
+mattpocock-skills/skills/productivity/handoff
+mattpocock-skills/skills/productivity/teach
+mattpocock-skills/skills/productivity/to-questionnaire
+mattpocock-skills/skills/productivity/wait-what
+mattpocock-skills/skills/productivity/writing-for-agents
+ax/skills/ax
 EOF
-    return "$link_status"
 }
 
-if [ "${1-}" = "--check" ]; then
-    status=0
-    check_links || status=$?
-    stale=$(jq -r --argjson declared "$declared" '
-        (.skills // {}) | to_entries[] | .key as $name
-        | select(($name | test("^[a-z0-9][a-z0-9-]*$")) and .value.source != null
-            and (($declared // {}) | has($name) | not))
-        | $name
-    ' "$legacy_lock") || exit 2
-    while IFS= read -r name; do
-        [ -n "$name" ] || continue
-        target="$skills_dir/$name"
-        if [ -e "$target" ] || [ -L "$target" ]; then
-            printf 'Undeclared legacy Agent Skill %s is still installed\n' "$name" >&2
-            status=1
-        fi
-    done <<EOF
-$stale
-EOF
-    exit "$status"
-fi
+skills_dir="$HOME/.agents/skills"
+repos_dir="$HOME/.local/share/agent-skills"
+mise_skills_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/skills"
 
-# Verify every replacement before moving legacy installs out of the active tree.
+# Links into the repositories, or into mise's former [skills] store, that no declaration names.
+stale_links() {
+    for target in "$skills_dir"/*; do
+        [ -L "$target" ] || continue
+        case "$(readlink "$target")" in
+            "$mise_skills_dir"/*) printf '%s\n' "$target" ;;
+            "$repos_dir"/*)
+                if ! declared | grep -Fxq "$(readlink "$target" | sed "s|^$repos_dir/||")"; then
+                    printf '%s\n' "$target"
+                fi
+                ;;
+        esac
+    done
+}
+
 status=0
-while IFS="$(printf '\t')" read -r name migrate path; do
-    [ -n "$name" ] || continue
-    if [ -z "$path" ] || [ ! -f "$path/SKILL.md" ]; then
-        printf 'External Agent Skill %s was not fetched\n' "$name" >&2
-        status=1
-    fi
-done <<EOF
-$skills
-EOF
-[ "$status" -eq 0 ] || exit "$status"
-
-backup=
-while IFS="$(printf '\t')" read -r name migrate path; do
-    [ -n "$name" ] || continue
-    target="$skills_dir/$name"
-    if [ "$migrate" = true ] && [ -d "$target" ] && [ ! -L "$target" ]; then
-        if [ -z "$backup" ]; then
-            backup=$(mktemp -d "$HOME/.agents/skills-before-mise.XXXXXX")
-            printf 'Previous Agent Skills are saved in %s\n' "$backup"
-        fi
-        mv "$target" "$backup/"
-    fi
-done <<EOF
-$skills
-EOF
-
-if ! mise skills sync --global || ! check_links; then
-    if [ -n "$backup" ]; then
-        for previous in "$backup"/*; do
-            target="$skills_dir/${previous##*/}"
-            if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-                mv "$previous" "$target"
-            fi
-        done
-    fi
-    exit 1
+check_only=false
+if [ "${1-}" = "--check" ]; then
+    check_only=true
 fi
+
+if [ "$check_only" = false ]; then
+    stale_links | while IFS= read -r target; do rm "$target"; done
+    rm -f "$skills_dir/.mise-skills.json"
+    mkdir -p "$skills_dir"
+fi
+
+for skill in $(declared); do
+    source="$repos_dir/$skill"
+    target="$skills_dir/${skill##*/}"
+    if [ ! -f "$source/SKILL.md" ]; then
+        printf 'External Agent Skill %s is missing from its repository\n' "$source" >&2
+        status=1
+    elif [ "$(readlink "$target" || true)" = "$source" ]; then
+        :
+    elif [ "$check_only" = true ]; then
+        printf 'External Agent Skill %s is not linked\n' "${skill##*/}" >&2
+        status=1
+    elif [ -e "$target" ] || [ -L "$target" ]; then
+        printf 'External Agent Skill %s is blocked by %s\n' "${skill##*/}" "$target" >&2
+        status=1
+    else
+        ln -s "$source" "$target"
+    fi
+done
+
+if [ "$check_only" = true ]; then
+    for target in $(stale_links); do
+        printf 'Undeclared external Agent Skill link %s\n' "$target" >&2
+        status=1
+    done
+fi
+exit "$status"
