@@ -36,11 +36,6 @@ experimental = true
 [settings.npm]
 bun = true
 
-[settings.skills]
-dir = ".agents/skills"
-auto_sync = true
-prune = true
-
 [bootstrap.brew]
 adopt = true
 
@@ -55,6 +50,8 @@ adopt = true
 "~/.local/share/zsh/zsh-autosuggestions" = { url = "https://github.com/zsh-users/zsh-autosuggestions.git" }
 "~/.local/share/zsh/zsh-completions" = { url = "https://github.com/zsh-users/zsh-completions.git" }
 "~/.local/share/zsh/zsh-syntax-highlighting" = { url = "https://github.com/zsh-users/zsh-syntax-highlighting.git" }
+"~/.local/share/agent-skills/ax" = { url = "https://github.com/yusukebe/ax.git" }
+"~/.local/share/agent-skills/mattpocock-skills" = { url = "https://github.com/mattpocock/skills.git" }
 
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
@@ -65,21 +62,22 @@ run = "mise bootstrap packages apply --yes"
 description = "Upgrade mise-owned GUI applications and fonts"
 run = "mise bootstrap packages upgrade --yes"
 
-[tasks."zsh:update"]
-description = "Update Zsh plugin repositories"
+[tasks."repos:update"]
+description = "Update Zsh plugin and external Agent Skill repositories"
 run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
 description = "Install Chrome, VS Code extensions, and Agent Skills after bootstrap packages and tools"
 depends = ["chrome:install", "vscode:install", "skills:local", "skills:install"]
 
-[tasks."workstation:update"]
-description = "Upgrade global tools, Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
+[tasks.update]
+description = "Upgrade global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
 dir = "~"
 run = [
   "mise up --global",
   { task = "packages:upgrade" },
-  { task = "zsh:update" },
+  { task = "repos:update" },
+  { task = "skills:install" },
   { task = "vscode:upgrade" },
 ]
 

@@ -80,52 +80,46 @@ grep -Fq '+# local skill revision' "$TEST_DIR/local-skills.diff"
 run_test_in_home "$LOCAL_TASK" --yes
 cmp "$REPO/skills/commit/SKILL.md" "$DEST/.agents/skills/commit/SKILL.md"
 
-# Replace only known installations once their mise copies are available.
-mkdir -p "$TEST_DIR/skill-fixtures/bin" "$DEST/.agents/skills/ax" "$DEST/.agents/skills/old-extra"
-printf '%s\n' 'old ax' >"$DEST/.agents/skills/ax/SKILL.md"
-printf '%s\n' '{"skills":{"ax":{"source":"yusukebe/ax"},"old-extra":{"source":"example/skills"}}}' >"$DEST/.agents/.skill-lock.json"
-printf '%s\n' '[skills]' 'ax = { source = "github:yusukebe/ax", path = "skills/ax" }' \
-    >"$DEST/.config/mise/conf.d/skills.toml"
-mkdir "$TEST_DIR/skill-fixtures/ax"
-printf '%s\n' 'new ax' >"$TEST_DIR/skill-fixtures/ax/SKILL.md"
-cat >"$TEST_DIR/skill-fixtures/bin/mise" <<'EOF'
-#!/bin/sh
-set -eu
-case "$*" in
-    'skills ls --json')
-        if [ "${SKILL_FETCH_FAILED:-}" = 1 ]; then
-            printf '[]\n'
-        else
-            jq -n --arg dir "$SKILL_FIXTURES" '
-                [{name: "ax", tool: "github:yusukebe/ax", path: ($dir + "/ax")}]'
-        fi
-        ;;
-    'skills sync --global')
-        if [ "${SKILL_LINK_FAILED:-}" != 1 ]; then
-            ln -s "$SKILL_FIXTURES/ax" "$HOME/.agents/skills/ax"
-        fi
-        ;;
-    *) exit 1 ;;
-esac
-EOF
-chmod +x "$TEST_DIR/skill-fixtures/bin/mise"
-run_external_task() {
-    run_test_in_home env PATH="$TEST_DIR/skill-fixtures/bin:$PATH" \
-        SKILL_FIXTURES="$TEST_DIR/skill-fixtures" "$@"
-}
-if run_external_task SKILL_FETCH_FAILED=1 "$EXTERNAL_TASK" >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'ax was not fetched' "$TEST_DIR/skills.log"
-[ "$(cat "$DEST/.agents/skills/ax/SKILL.md")" = 'old ax' ]
-if run_external_task SKILL_LINK_FAILED=1 "$EXTERNAL_TASK" >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'ax is missing' "$TEST_DIR/skills.log"
-[ "$(cat "$DEST/.agents/skills/ax/SKILL.md")" = 'old ax' ]
-run_external_task "$EXTERNAL_TASK"
-[ "$(cat "$DEST/.claude/skills/ax/SKILL.md")" = 'new ax' ]
+# External Skills link to repository checkouts and replace mise's former links.
+skill_repos="$DEST/.local/share/agent-skills"
+sed -n '/^declared()/,/^}/p' "$EXTERNAL_TASK" | grep -E '^[a-z0-9-]+/' >"$TEST_DIR/declared-skills"
+while IFS= read -r skill; do
+    mkdir -p "$skill_repos/$skill"
+    printf '%s\n' "$skill" >"$skill_repos/$skill/SKILL.md"
+done <"$TEST_DIR/declared-skills"
+mkdir -p "$skill_repos/ax/skills/old-extra" "$TEST_DIR/mise-data/skills/ax/ax"
+printf '%s\n' old >"$skill_repos/ax/skills/old-extra/SKILL.md"
+printf '%s\n' 'mise ax' >"$TEST_DIR/mise-data/skills/ax/ax/SKILL.md"
+ln -s "$TEST_DIR/mise-data/skills/ax/ax" "$DEST/.agents/skills/ax"
+ln -s "$skill_repos/ax/skills/old-extra" "$DEST/.agents/skills/old-extra"
+printf '%s\n' '{}' >"$DEST/.agents/skills/.mise-skills.json"
+if run_test_in_home "$EXTERNAL_TASK" --check >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
+grep -q 'ax is not linked' "$TEST_DIR/skills.log"
+grep -q 'Undeclared external Agent Skill link .*/old-extra' "$TEST_DIR/skills.log"
+[ -L "$DEST/.agents/skills/ax" ]
+
+# A real directory at a declared name is left alone.
+mkdir "$DEST/.agents/skills/tdd"
+if run_test_in_home "$EXTERNAL_TASK" >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
+grep -q 'tdd is blocked' "$TEST_DIR/skills.log"
+[ ! -L "$DEST/.agents/skills/tdd" ]
+rmdir "$DEST/.agents/skills/tdd"
+
+run_test_in_home "$EXTERNAL_TASK"
+[ "$(cat "$DEST/.claude/skills/ax/SKILL.md")" = ax/skills/ax ]
+[ "$(cat "$DEST/.claude/skills/tdd/SKILL.md")" = mattpocock-skills/skills/engineering/tdd ]
+[ ! -e "$DEST/.agents/skills/old-extra" ] && [ ! -L "$DEST/.agents/skills/old-extra" ]
+[ ! -e "$DEST/.agents/skills/.mise-skills.json" ]
+[ "$(cat "$TEST_DIR/mise-data/skills/ax/ax/SKILL.md")" = 'mise ax' ]
 [ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
-if run_external_task "$EXTERNAL_TASK" --check >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'Undeclared legacy Agent Skill old-extra' "$TEST_DIR/skills.log"
-rmdir "$DEST/.agents/skills/old-extra"
-run_external_task "$EXTERNAL_TASK" --check
+run_test_in_home "$EXTERNAL_TASK" --check
+
+# A Skill moved or removed upstream shows up as drift.
+rm "$skill_repos/ax/skills/ax/SKILL.md"
+if run_test_in_home "$EXTERNAL_TASK" --check >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
+grep -q 'ax/skills/ax is missing from its repository' "$TEST_DIR/skills.log"
+printf '%s\n' ax/skills/ax >"$skill_repos/ax/skills/ax/SKILL.md"
+run_test_in_home "$EXTERNAL_TASK" --check
 
 # Unmanaged local extension files are neither required nor generated.
 [ ! -e "$DEST/.zshrc.local" ]
@@ -215,12 +209,18 @@ grep -Fxq "self-update $minimum_version --yes --no-plugins" "$TEST_DIR/bootstrap
 HOME="$BOOTSTRAP_HOME" BOOTSTRAP_MISE_VERSION="$minimum_version" sh "$TEST_DIR/packages.sh" >"$TEST_DIR/bootstrap-update"
 [ ! -s "$TEST_DIR/bootstrap-update" ]
 
-# mise discovers the deployed declarations outside the repository.
-skills_config="$DEST/.config/mise/conf.d/skills.toml"
-run_test_mise config --no-header >"$TEST_DIR/configs"
-grep -Fq 'conf.d/skills.toml' "$TEST_DIR/configs"
-[ "$(run_test_mise config get --file "$skills_config" skills.ax.source)" = github:yusukebe/ax ]
-if grep -q 'github:ambi/dotfiles' "$skills_config"; then exit 1; fi
+# mise's former [skills] declarations are removed from existing machines.
+mkdir -p "$DEST/.config/mise/conf.d"
+printf '%s\n' '[skills]' >"$DEST/.config/mise/conf.d/skills.toml"
+chezmoi --config "$CONFIG" --source "$REPO" --working-tree "$REPO" --destination "$DEST" \
+    --override-data '{"name":"Test User","email":"test@example.com","proxy":"","brewPrefix":"/opt/homebrew","installPersonalPackages":false}' \
+    apply --exclude scripts --force
+[ ! -e "$DEST/.config/mise/conf.d/skills.toml" ]
+
+# Every repository named by a Skill declaration is cloned by bootstrap.
+cut -d/ -f1 "$TEST_DIR/declared-skills" | sort -u | while IFS= read -r repo; do
+    grep -Fq "\"~/.local/share/agent-skills/$repo\" = " "$DEST/.config/mise/config.toml"
+done
 
 # Exercise native profile selection without touching the user's mise state.
 run_test_mise config --no-header >"$TEST_DIR/work-configs"
@@ -241,8 +241,9 @@ run_test_mise run --dry-run bootstrap >"$TEST_DIR/bootstrap-plan" 2>&1
 grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
 grep -q 'skills:install' "$TEST_DIR/bootstrap-plan"
 grep -q 'skills:local' "$TEST_DIR/bootstrap-plan"
-run_test_mise run --dry-run workstation:update >"$TEST_DIR/update-plan" 2>&1
+run_test_mise run --dry-run update >"$TEST_DIR/update-plan" 2>&1
 grep -q 'mise up --global' "$TEST_DIR/update-plan"
+grep -q 'skills:install' "$TEST_DIR/update-plan"
 grep -q 'mise bootstrap repos update --yes' "$TEST_DIR/update-plan"
 run_test_mise run --dry-run packages:install >"$TEST_DIR/packages-plan" 2>&1
 grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/packages-plan"
