@@ -52,6 +52,7 @@ adopt = true
 "~/.local/share/zsh/zsh-syntax-highlighting" = { url = "https://github.com/zsh-users/zsh-syntax-highlighting.git" }
 "~/.local/share/agent-skills/ax" = { url = "https://github.com/yusukebe/ax.git" }
 "~/.local/share/agent-skills/mattpocock-skills" = { url = "https://github.com/mattpocock/skills.git" }
+"~/.local/share/agent-skills/ambi-skills" = { url = "https://github.com/ambi/skills.git" }
 
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
