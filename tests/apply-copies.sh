@@ -7,13 +7,12 @@ REPO="$TEST_DIR/source"
 DEST="$TEST_DIR/home"
 CONFIG="$TEST_DIR/chezmoi.toml"
 MISE_SCRIPT="$TEST_DIR/mise-tools.sh"
-LOCAL_TASK="$DEST/.config/mise/tasks/skills/local"
 EXTERNAL_TASK="$DEST/.config/mise/tasks/skills/install"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
 # Keep mise's project discovery outside the real home directory.
 mkdir -p "$REPO"
-cp -R "$SOURCE_REPO/skills" "$SOURCE_REPO/machine-setup" \
+cp -R "$SOURCE_REPO/machine-setup" \
     "$SOURCE_REPO/.chezmoiroot" "$SOURCE_REPO/mise.toml" "$REPO"
 
 run_test_in_home() {
@@ -33,11 +32,13 @@ run_test_mise() {
     run_test_in_home mise -C "$DEST" "$@"
 }
 
-# Reproduce a dangling link from an installation that predates copy deployment.
-mkdir -p "$DEST/.agents/skills/external"
+# Reproduce a dangling link from an installation that predates copy deployment,
+# and the local Skill configuration and task from before local Skills moved out.
+mkdir -p "$DEST/.agents/skills/external" "$DEST/.config/mise/conf.d" "$DEST/.config/mise/tasks/skills"
 ln -s "$REPO/link/.zshrc" "$DEST/.zshrc"
-ln -s "$REPO/link/.agents/skills/commit" "$DEST/.agents/skills/commit"
 printf '%s\n' external >"$DEST/.agents/skills/external/SKILL.md"
+printf '%s\n' '[dotfile_groups.local-skills]' >"$DEST/.config/mise/conf.d/dotfiles.toml"
+printf '%s\n' '#!/bin/sh' >"$DEST/.config/mise/tasks/skills/local"
 
 chezmoi \
     --config "$CONFIG" \
@@ -49,15 +50,11 @@ chezmoi \
     --exclude scripts \
     --force
 
-run_test_in_home "$LOCAL_TASK"
-
-# Chezmoi deploys ordinary configuration and global mise deploys local skills.
+# Chezmoi deploys ordinary configuration and removes the former local Skill setup.
 [ -f "$DEST/.zshrc" ]
 [ ! -L "$DEST/.zshrc" ]
-[ ! -L "$DEST/.agents/skills/commit" ]
-cmp "$REPO/skills/commit/SKILL.md" "$DEST/.agents/skills/commit/SKILL.md"
-cmp "$REPO/skills/ast-grep/references/rule_reference.md" \
-    "$DEST/.agents/skills/ast-grep/references/rule_reference.md"
+[ ! -e "$DEST/.config/mise/conf.d/dotfiles.toml" ]
+[ ! -e "$DEST/.config/mise/tasks/skills/local" ]
 [ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
 [ -L "$DEST/.claude/skills" ]
 [ "$DEST/.claude/skills" -ef "$DEST/.agents/skills" ]
@@ -71,14 +68,6 @@ else
     [ ! -e "$DEST/Library/Application Support/Code/User/settings.json" ]
     [ ! -e "$DEST/.config/karabiner/karabiner.json" ]
 fi
-[ -z "$(run_test_mise dot diff "$DEST/.agents/skills")" ]
-
-# Source-only updates appear in mise's diff and deploy directly from the checkout.
-printf '\n# local skill revision\n' >>"$REPO/skills/commit/SKILL.md"
-run_test_mise dot diff "$DEST/.agents/skills" >"$TEST_DIR/local-skills.diff"
-grep -Fq '+# local skill revision' "$TEST_DIR/local-skills.diff"
-run_test_in_home "$LOCAL_TASK" --yes
-cmp "$REPO/skills/commit/SKILL.md" "$DEST/.agents/skills/commit/SKILL.md"
 
 # External Skills link to repository checkouts and replace mise's former links.
 skill_repos="$DEST/.local/share/agent-skills"
@@ -242,7 +231,7 @@ if grep -q '^"brew-cask:google-chrome" =' "$DEST/.config/mise/config.personal.to
 run_test_mise run --dry-run bootstrap >"$TEST_DIR/bootstrap-plan" 2>&1
 grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
 grep -q 'skills:install' "$TEST_DIR/bootstrap-plan"
-grep -q 'skills:local' "$TEST_DIR/bootstrap-plan"
+if grep -q 'skills:local' "$TEST_DIR/bootstrap-plan"; then exit 1; fi
 run_test_mise run --dry-run update >"$TEST_DIR/update-plan" 2>&1
 grep -q 'mise up --global' "$TEST_DIR/update-plan"
 grep -q 'skills:install' "$TEST_DIR/update-plan"
@@ -327,11 +316,9 @@ esac
 
 sh -n "$TEST_DIR/packages.sh"
 sh -n "$MISE_SCRIPT"
-sh -n "$LOCAL_TASK"
 sh -n "$EXTERNAL_TASK"
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$TEST_DIR/packages.sh"
     shellcheck "$MISE_SCRIPT"
-    shellcheck "$LOCAL_TASK"
     shellcheck "$EXTERNAL_TASK"
 fi

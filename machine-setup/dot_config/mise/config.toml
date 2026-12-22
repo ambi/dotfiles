@@ -53,6 +53,7 @@ adopt = true
 "~/.local/share/agent-skills/ax" = { url = "https://github.com/yusukebe/ax.git" }
 "~/.local/share/agent-skills/mattpocock-skills" = { url = "https://github.com/mattpocock/skills.git" }
 "~/.local/share/agent-skills/ambi-skills" = { url = "https://github.com/ambi/skills.git" }
+"~/.local/share/agent-skills/ast-grep" = { url = "https://github.com/ast-grep/agent-skill.git" }
 
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
@@ -69,7 +70,7 @@ run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
 description = "Install Chrome, Steam, VS Code extensions, and Agent Skills after bootstrap packages and tools"
-depends = ["chrome:install", "steam:install", "vscode:install", "skills:local", "skills:install"]
+depends = ["chrome:install", "steam:install", "vscode:install", "skills:install"]
 
 [tasks.update]
 description = "Upgrade global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"

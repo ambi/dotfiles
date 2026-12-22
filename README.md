@@ -3,8 +3,10 @@
 - `machine-setup/` contains the files [chezmoi](https://www.chezmoi.io/) deploys
   into `$HOME`, including shared configuration, machine-specific templates,
   and the global [mise](https://mise.jdx.dev/) configuration.
-- `skills/` contains locally authored Agent Skills that mise copies directly
-  from the checkout.
+
+Agent Skills, including the ones authored here before, live in their own
+repositories (such as [ambi/skills](https://github.com/ambi/skills)); this
+repository only declares which of them to link.
 
 The detailed rationale and the boundary between shared and machine-specific settings are documented in [DESIGN.md](DESIGN.md).
 
@@ -43,8 +45,6 @@ The global configuration in `~/.config/mise/` supplies the lists.
 | Audit all managed local state | `dotfiles-diff` |
 | Edit and deploy a shared configuration file | `chezmoi edit --apply ~/.zshrc` |
 | Import an edited configuration file into the checkout | `chezmoi re-add ~/.vimrc` |
-| Preview locally authored Skill changes | `mise dot diff ~/.agents/skills` |
-| Deploy locally authored Skills from the checkout | `mise run skills:local` |
 | Upgrade tools, external skills, apps, fonts, Zsh plugins, and VS Code extensions | `mise run update` |
 | Upgrade global CLI tools only | `mise up --global` |
 | Upgrade applications and fonts | `mise run packages:upgrade` |
@@ -55,7 +55,7 @@ The global configuration in `~/.config/mise/` supplies the lists.
 | Run repository checks | `mise run check` from the checkout |
 
 `dotfiles-diff` checks chezmoi-managed files and pending setup scripts,
-locally authored Skill contents, tools, bootstrap packages and repos, and
+tools, bootstrap packages and repos, and
 whether the installed external Skills match the declarations.
 It does not install, update, or remove software, and exits with 0 when everything
 matches, 1 when it finds drift, and 2 when a check cannot complete.
@@ -141,12 +141,9 @@ Application history, sessions, credentials, caches, and generated state stay loc
 `~/.claude` contains history, sessions, and other application state, so only selected files are managed.
 
 Chezmoi installs the global mise configuration and links `~/.claude/skills`
-to `~/.agents/skills`. The global `conf.d/dotfiles.toml` defines the local Skill
-group. To try changes before committing, edit files under `skills/`, review
-`mise dot diff ~/.agents/skills`, then run `mise run skills:local` in a terminal
-to review any overwrite prompts. The task copies each Skill and its supporting files.
+to `~/.agents/skills`.
 
-External Skills come from Git repositories that `[bootstrap.repos]` clones under
+Skills come from Git repositories that `[bootstrap.repos]` clones under
 `~/.local/share/agent-skills/`. The `skills:install` task lists each Skill's
 directory in those repositories and links it into `~/.agents/skills/`.
 It removes links that no declaration names, including those left by mise's
@@ -180,7 +177,6 @@ default. Check the active files with `mise config` when using those overrides.
 | Personal Steam, with updates owned by Steam itself | `steam:install` task activates the `steam-install` environment |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
-| Locally authored Agent Skills | Global `conf.d/dotfiles.toml` |
 | External Agent Skills | `[bootstrap.repos]` and the `skills:install` task |
 | Repository validators | Repository-local `mise.toml` |
 
