@@ -72,11 +72,12 @@ Track only intentional, reproducible settings.
 Leave runtime state such as history, sessions, credentials, and caches unmanaged.
 When an application provides a file-managed configuration interface, prefer it over internal storage.
 
-Global `conf.d/dotfiles.toml` defines a mise group that copies locally authored
-Agent Skills from `skills/` in the checkout into `~/.agents/skills`.
-External Skill repositories are Git checkouts declared in `[bootstrap.repos]`,
+Agent Skills are not authored here. Each lives in its own repository, including
+the user's own Skills in ambi/skills, so that it can be edited, versioned, and
+copied into other repositories in one place.
+Skill repositories are Git checkouts declared in `[bootstrap.repos]`,
 like the Zsh extensions, and the `skills:install` task links the declared Skill
-directories into the same directory.
+directories into `~/.agents/skills`.
 mise's `[skills]` declarations are not used because they fetch Skills one by one
 through the GitHub API, which is slow and hits the anonymous rate limit.
 The skills CLI is not used either: beyond copying files it only adds telemetry

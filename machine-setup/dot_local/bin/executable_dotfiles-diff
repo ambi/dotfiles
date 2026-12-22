@@ -55,19 +55,6 @@ fi
 if ! command -v mise >/dev/null 2>&1; then
     report_drift "mise is not installed"
 else
-    section "locally authored Agent Skills"
-    if dotfiles_plan=$(mise -C "$HOME" dot diff "$HOME/.agents/skills" 2>&1); then
-        if [ -n "$dotfiles_plan" ]; then
-            printf '%s\n' "$dotfiles_plan"
-            report_drift "local Agent Skills have unapplied changes"
-        else
-            ok "local Agent Skills match the checkout"
-        fi
-    else
-        printf '%s\n' "$dotfiles_plan" >&2
-        report_error "mise dot diff failed"
-    fi
-
     section "mise tools"
     if mise_missing=$(mise -C "$REPO" ls --missing 2>&1); then
         if [ -n "$mise_missing" ]; then

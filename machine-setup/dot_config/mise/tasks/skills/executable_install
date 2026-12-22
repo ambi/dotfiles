@@ -31,13 +31,11 @@ mattpocock-skills/skills/productivity/to-questionnaire
 mattpocock-skills/skills/productivity/wait-what
 mattpocock-skills/skills/productivity/writing-for-agents
 ax/skills/ax
-ambi-skills/skills/spec-first-workflow
-ambi-skills/skills/design-guidelines
-ambi-skills/skills/new-issue
-ambi-skills/skills/work-on-issue
-ambi-skills/skills/merge-without-pr
-ambi-skills/skills/spec-change
-ambi-skills/skills/update-design
+ast-grep/ast-grep/skills/ast-grep
+ast-grep/ast-grep/skills/ast-grep-outline
+ambi-skills/skills/repository-tooling
+ambi-skills/skills/commit
+ambi-skills/skills/japanese-tech-writing
 EOF
 }
 
