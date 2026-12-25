@@ -34,7 +34,7 @@ Personal machines additionally install FFmpeg, WebP utilities, and Steam.
 
 ## Daily operations
 
-After setup, run `mise run update` from any directory to update CLI tools,
+After setup, run `mise run update` from any directory to update mise itself, CLI tools,
 external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions.
 The global configuration in `~/.config/mise/` supplies the lists.
 
@@ -265,9 +265,11 @@ Use `mise up` in the checkout to also update repository validators.
 Use `mise upgrade --bump` only for tools pinned to a fixed version, because it rewrites the version in the configuration file.
 `mise prune` removes installed versions that no configuration references any more.
 
-mise itself is installed by the standalone installer on new machines; update it
-with `mise self-update`. An existing Homebrew-managed mise must be updated with
-Homebrew until it is replaced by a standalone installation.
+mise itself is installed by the standalone installer on new machines.
+`mise run update` runs `mise self-update` first, so the remaining steps use the new release.
+Releases younger than mise's minimum release age (24 hours by default) are skipped.
+A Homebrew-managed mise must be updated with Homebrew, and the self-update step may
+fail and stop the task there until it is replaced by a standalone installation.
 
 Applications, fonts, plugins, and extensions have their own update commands:
 
