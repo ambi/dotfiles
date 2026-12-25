@@ -60,7 +60,7 @@ Steam handles its own updates, and the package drift audit excludes it.
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.
 Chezmoi installs the global configuration and runs its bootstrap phases.
-Subsequent tool releases are installed with `mise up --global`; `mise run update` also updates external Skills and other software.
+Subsequent tool releases are installed with `mise up --global`; `mise run update` first updates mise itself, then also updates external Skills and other software.
 Zsh extensions are Git checkouts declared in `[bootstrap.repos]` and sourced from the runtime directory under `~/.local/share/zsh`.
 VS Code extensions are arguments of a mise task using the application's CLI directly.
 Delegate installation state and extension updates to VS Code instead of maintaining a custom installer or diff parser.

@@ -233,6 +233,7 @@ grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome
 grep -q 'skills:install' "$TEST_DIR/bootstrap-plan"
 if grep -q 'skills:local' "$TEST_DIR/bootstrap-plan"; then exit 1; fi
 run_test_mise run --dry-run update >"$TEST_DIR/update-plan" 2>&1
+grep -q 'mise self-update --yes --no-plugins' "$TEST_DIR/update-plan"
 grep -q 'mise up --global' "$TEST_DIR/update-plan"
 grep -q 'skills:install' "$TEST_DIR/update-plan"
 grep -q 'mise bootstrap repos update --yes' "$TEST_DIR/update-plan"

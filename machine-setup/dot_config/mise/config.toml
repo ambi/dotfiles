@@ -73,9 +73,10 @@ description = "Install Chrome, Steam, VS Code extensions, and Agent Skills after
 depends = ["chrome:install", "steam:install", "vscode:install", "skills:install"]
 
 [tasks.update]
-description = "Upgrade global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
+description = "Upgrade mise, global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
 dir = "~"
 run = [
+  "mise self-update --yes --no-plugins",
   "mise up --global",
   { task = "packages:upgrade" },
   { task = "repos:update" },
