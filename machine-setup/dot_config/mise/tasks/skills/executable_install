@@ -33,8 +33,7 @@ mattpocock-skills/skills/productivity/writing-for-agents
 ax/skills/ax
 ast-grep/ast-grep/skills/ast-grep
 ast-grep/ast-grep/skills/ast-grep-outline
-ambi-skills/skills/repository-tooling
-ambi-skills/skills/commit
+ambi-skills/skills/setup-repo
 ambi-skills/skills/japanese-tech-writing
 EOF
 }
