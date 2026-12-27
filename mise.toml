@@ -7,7 +7,7 @@ shellcheck = "latest"
 [tasks.check]
 description = "Run repository checks"
 run = [
-  "shellcheck tests/*.sh machine-setup/dot_claude/executable_statusline-command.sh machine-setup/dot_local/bin/executable_dotfiles-diff machine-setup/dot_config/mise/tasks/skills/executable_install",
+  "shellcheck tests/*.sh machine-setup/dot_claude/executable_statusline-command.sh machine-setup/dot_local/bin/executable_dotfiles-diff machine-setup/dot_config/mise/tasks/*/executable_*",
   "zsh -n machine-setup/dot_zprofile && zsh -n machine-setup/dot_zshrc",
   "betterleaks dir . --no-banner --redact",
   "tests/apply-copies.sh",

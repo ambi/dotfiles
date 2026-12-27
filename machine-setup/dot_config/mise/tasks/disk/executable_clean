@@ -1,0 +1,152 @@
+#!/bin/sh
+#MISE description="Preview or clear macOS development caches"
+set -eu
+
+apply=false
+case "$#:${1-}" in
+    0:) ;;
+    1:--apply) apply=true ;;
+    1:--help|1:-h)
+        printf 'Usage: %s [--apply]\n' "${0##*/}"
+        printf 'Show macOS development cache sizes. Pass --apply to clear them.\n'
+        exit 0
+        ;;
+    *)
+        printf 'Usage: %s [--apply]\n' "${0##*/}" >&2
+        exit 2
+        ;;
+esac
+
+if [ "$(uname -s)" != Darwin ]; then
+    printf 'This task targets macOS caches.\n'
+    exit 0
+fi
+
+# Use the standard cache paths even when a project configures custom ones.
+case "${HOME-}" in
+    /*) ;;
+    *) printf 'HOME must be an absolute path.\n' >&2; exit 1 ;;
+esac
+cache_root="$HOME/Library/Caches"
+if [ -L "$HOME/Library" ] || [ -L "$cache_root" ]; then
+    printf 'Cache directory is a symbolic link: %s\n' "$cache_root" >&2
+    exit 1
+fi
+
+status=0
+total_kib=0
+cache() {
+    target="$cache_root/$1"
+    tool=$2
+    shift 2
+
+    if [ -L "$target" ]; then
+        printf 'Skipping symbolic link: %s\n' "$target" >&2
+        status=1
+        return
+    fi
+    [ -d "$target" ] || return 0
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'Skipping %s because %s is unavailable.\n' "$target" "$tool" >&2
+        status=1
+        return
+    fi
+    if ! size=$(du -skx "$target"); then
+        printf 'Could not measure %s\n' "$target" >&2
+        status=1
+        return
+    fi
+    kib=${size%%[[:space:]]*}
+    total_kib=$((total_kib + kib))
+    awk -v kib="$kib" -v path="$target" 'BEGIN {printf "%8.2f GiB  %s\n", kib / 1048576, path}'
+    if [ "$apply" = true ] && ! "$@"; then
+        printf 'Could not clear %s\n' "$target" >&2
+        status=1
+    fi
+}
+
+clean_docker() {
+    command -v docker >/dev/null 2>&1 || return 0
+    if ! endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}'); then
+        printf 'Could not determine the active Docker endpoint.\n' >&2
+        status=1
+        return
+    fi
+    case "$endpoint" in
+        unix:///*) socket=${endpoint#unix://} ;;
+        *) printf '\nSkipping Docker cleanup because the active endpoint is not a local Unix socket.\n'; return 0 ;;
+    esac
+    [ -S "$socket" ] || return 0
+    colima_home=${COLIMA_HOME:-"$HOME/.colima"}
+
+    # Pin the inspected endpoint and use the engine's prune command.
+    # A separately configured Buildx builder may use a different daemon.
+    set -- env -u DOCKER_CONTEXT -u DOCKER_HOST DOCKER_BUILDKIT=0 docker --host "$endpoint"
+    usage_format='{{.Type}}{{"\t"}}{{.Reclaimable}}{{"\t"}}{{.Size}}'
+    if ! docker_usage=$("$@" system df --format "$usage_format"); then
+        printf 'Could not measure Docker disk usage.\n' >&2
+        status=1
+        return
+    fi
+    printf '\nDocker build cache before cleanup (%s)\n' "$endpoint"
+    printf '%s\n' "$docker_usage" |
+        awk -F '\t' '$1 == "Build Cache" {printf "%s reclaimable (%s total)\n", $2, $3}'
+
+    if [ "$apply" = true ]; then
+        if ! "$@" builder prune --all --force; then
+            printf 'Could not clear the Docker build cache.\n' >&2
+            status=1
+            return
+        fi
+        if [ "$socket" -ef "$colima_home/default/docker.sock" ] &&
+            ! colima --profile default ssh -- sudo -n fstrim -v /mnt/lima-colima; then
+            printf 'Could not return free space from the Colima data disk to macOS.\n' >&2
+            status=1
+        fi
+        if ! docker_usage=$("$@" system df --format "$usage_format"); then
+            printf 'Could not measure remaining Docker disk usage.\n' >&2
+            status=1
+            return
+        fi
+    fi
+
+    if ! dangling=$("$@" image ls --filter dangling=true --quiet --no-trunc); then
+        printf 'Could not list dangling Docker images.\n' >&2
+        status=1
+        return
+    fi
+    printf '\nOptional Docker cleanup with docker system prune\n'
+    printf '%s\n' "$docker_usage" | awk -F '\t' '
+        $1 == "Containers" {printf "  Stopped containers: %s reclaimable\n", $2}
+        $1 == "Build Cache" {printf "  Unused build cache: %s reclaimable\n", $2}
+    '
+    printf '%s\n' "$dangling" | awk 'NF && !seen[$0]++ {count++}
+        END {printf "  Dangling images: %d listed (reclaimable size varies with shared layers)\n", count}'
+    printf '%s\n' "$docker_usage" | awk -F '\t' '
+        $1 == "Images" {printf "  All unused images with docker system prune -a: %s reclaimable\n", $2}
+    '
+    if [ "$socket" -ef "$colima_home/default/docker.sock" ]; then
+        printf '\nAfter a manual Docker prune, return free space to macOS with:\n'
+        printf '  colima --profile default ssh -- sudo fstrim -v /mnt/lima-colima\n'
+    fi
+}
+
+cd "$HOME"
+printf 'Disk space before cleanup\n'
+df -h "$cache_root" 2>/dev/null || df -h .
+printf '\nCache sizes before cleanup\n'
+cache go-build go env GOENV=off GOFLAGS= GOTOOLCHAIN=local GOWORK=off \
+    GOCACHE="$cache_root/go-build" go clean -cache
+cache golangci-lint golangci-lint env \
+    GOLANGCI_LINT_CACHE="$cache_root/golangci-lint" golangci-lint cache clean
+cache mise mise env MISE_CACHE_DIR="$cache_root/mise" mise cache clear
+awk -v kib="$total_kib" 'BEGIN {printf "%8.2f GiB  total measured\n", kib / 1048576}'
+clean_docker
+
+if [ "$apply" = true ]; then
+    printf '\nDisk space after cleanup\n'
+    df -h "$cache_root" 2>/dev/null || df -h .
+else
+    printf '\nPass --apply to clear the listed caches.\n'
+fi
+exit "$status"

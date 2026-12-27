@@ -51,6 +51,7 @@ The global configuration in `~/.config/mise/` supplies the lists.
 | Upgrade Zsh plugins and external Agent Skill repositories | `mise run repos:update` |
 | List installed VS Code extensions | `mise run vscode:list` |
 | Upgrade installed VS Code extensions | `mise run vscode:upgrade` |
+| Preview macOS development cache cleanup | `mise run disk:clean` |
 | Check shared configuration state | `chezmoi verify` |
 | Run repository checks | `mise run check` from the checkout |
 
@@ -78,6 +79,31 @@ git diff
 The same commands work for `.zprofile`, `.zshrc`, and `.gitconfig`.
 Run apply in a terminal to review any overwrite prompts.
 For generated files, change the chezmoi prompt values or templates.
+
+### Recover disk space on macOS
+
+Run `mise run disk:clean` to see the current free space and how much disk space
+the Go build, golangci-lint, and mise caches use under `~/Library/Caches`. When
+the listed caches are large, run `mise run disk:clean -- --apply`. The task
+uses each tool's cache cleanup command and shows the free space afterward.
+
+When the active Docker endpoint is a local Unix socket, the task also shows
+how much build cache Docker can reclaim. With `--apply`, it removes the
+local engine's unused build cache. This works with Docker Desktop and Colima.
+For Colima's default profile, it also runs TRIM on the data disk to return
+free space to macOS. Docker images and volumes are kept.
+
+The task also shows Docker's estimates for optional cleanup with
+`docker system prune`. It lists reclaimable container and build cache space,
+the number of dangling images, and the image space Docker reports for the
+broader `docker system prune -a`. With `--apply`, these estimates reflect
+the remaining usage after build cache cleanup. For the default Colima
+profile, it also shows the command to return free space to macOS after a
+manual prune.
+
+Run cleanup between builds, lint runs, and tool installs. The next run may
+take longer while the tools rebuild or download their cached data. Go module
+downloads, Go fuzzing inputs, and installed mise tools are kept.
 
 ## Machine-specific settings
 
