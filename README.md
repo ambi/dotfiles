@@ -136,12 +136,17 @@ Application history, sessions, credentials, caches, and generated state stay loc
 - Chezmoi deploys Karabiner and VS Code settings as regular files on macOS.
 - `~/.claude/settings.json` is not tracked because its local UI state and plugin enablement do not make plugin installation reproducible.
 
-## Claude Code and Agent Skills
+## Coding agents and Agent Skills
 
-`~/.claude` contains history, sessions, and other application state, so only selected files are managed.
+`~/.claude` and `~/.codex` contain history, sessions, and other application state, so only selected files are managed.
 
 Chezmoi installs the global mise configuration and links `~/.claude/skills`
 to `~/.agents/skills`.
+
+Instructions shared by every coding agent live in `~/.agents/AGENTS.md`.
+`~/.claude/CLAUDE.md` imports that file, and `~/.codex/AGENTS.md` links to it.
+Put Claude-only instructions in `CLAUDE.md` below the import. After editing a
+deployed file, run `chezmoi re-add` on it.
 
 Skills come from Git repositories that `[bootstrap.repos]` clones under
 `~/.local/share/agent-skills/`. The `skills:install` task lists each Skill's
