@@ -2,270 +2,229 @@
 set -eu
 
 SOURCE_REPO=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
-TEST_DIR=$(mktemp -d)
+TEST_DIR=$(CDPATH='' cd -- "$(mktemp -d)" && pwd -P)
 REPO="$TEST_DIR/source"
 DEST="$TEST_DIR/home"
-CONFIG="$TEST_DIR/chezmoi.toml"
-MISE_SCRIPT="$TEST_DIR/mise-tools.sh"
-EXTERNAL_TASK="$DEST/.config/mise/tasks/skills/install"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-# Keep mise's project discovery outside the real home directory.
-mkdir -p "$REPO"
-cp -R "$SOURCE_REPO/machine-setup" \
-    "$SOURCE_REPO/.chezmoiroot" "$SOURCE_REPO/mise.toml" "$REPO"
+mkdir -p "$REPO" "$DEST"
+cp -R "$SOURCE_REPO/machine-setup" "$SOURCE_REPO/mise.toml" "$REPO"
 
-run_test_in_home() {
-    env -u MISE_ENV \
+# Run mise in the source copy with every path outside the real home directory.
+run_test_mise() {
+    env -u MISE_ENV -u MISE_YES \
         HOME="$DEST" \
         MISE_CONFIG_DIR="$DEST/.config/mise" \
         MISE_STATE_DIR="$TEST_DIR/mise-state" \
         MISE_DATA_DIR="$TEST_DIR/mise-data" \
         MISE_CACHE_DIR="$TEST_DIR/mise-cache" \
+        MISE_CEILING_PATHS="$TEST_DIR" \
+        MISE_TRUSTED_CONFIG_PATHS="$REPO" \
         MISE_OFFLINE=true \
         MISE_TASK_RUN_AUTO_INSTALL=false \
         MISE_TASK_SHOW_FULL_CMD=true \
-        "$@"
+        mise -C "$REPO" "$@"
 }
 
-run_test_mise() {
-    run_test_in_home mise -C "$DEST" "$@"
+run_logged() {
+    run_test_mise "$@" >"$TEST_DIR/log" 2>&1 || {
+        cat "$TEST_DIR/log" >&2
+        return 1
+    }
 }
 
-# Reproduce a dangling link from an installation that predates copy deployment,
-# and the local Skill configuration and task from before local Skills moved out.
-mkdir -p "$DEST/.agents/skills/external" "$DEST/.config/mise/conf.d" "$DEST/.config/mise/tasks/skills"
+# mise expands the tilde itself.
+# shellcheck disable=SC2088
+MISE_CONFIG_TARGET='~/.config/mise'
+
+# The same two steps as the apply task, without packages, repositories, or tools.
+apply_dotfiles() {
+    run_logged dot apply "$MISE_CONFIG_TARGET" --yes
+    run_logged bootstrap --only dotfiles --yes
+}
+
+# Reproduce files left by the chezmoi-based version of this repository.
+mkdir -p "$DEST/.agents/skills/external" \
+    "$DEST/.config/mise/tasks/skills" "$DEST/.local/bin"
 ln -s "$REPO/link/.zshrc" "$DEST/.zshrc"
 printf '%s\n' external >"$DEST/.agents/skills/external/SKILL.md"
-printf '%s\n' '[dotfile_groups.local-skills]' >"$DEST/.config/mise/conf.d/dotfiles.toml"
-printf '%s\n' '#!/bin/sh' >"$DEST/.config/mise/tasks/skills/local"
+printf '%s\n' 'env = []' >"$DEST/.config/mise/miserc.toml"
+for legacy in .config/mise/tasks/skills/install .local/bin/dotfiles-diff; do
+    printf '%s\n' '#!/bin/sh' >"$DEST/$legacy"
+done
 
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO" \
-    --working-tree "$REPO" \
-    --destination "$DEST" \
-    --override-data '{"name":"Test User","email":"test@example.com","proxy":"","brewPrefix":"/opt/homebrew","installPersonalPackages":false}' \
-    apply \
-    --exclude scripts \
-    --force
+# Local extension files belong to the user.
+printf '%s\n' '# local zprofile' >"$DEST/.zprofile.local"
+printf '%s\n' '# local zshrc' >"$DEST/.zshrc.local"
+printf '%s\n' '# local gitconfig' >"$DEST/.gitconfig.local"
 
-# Chezmoi deploys ordinary configuration and removes the former local Skill setup.
-[ -f "$DEST/.zshrc" ]
-[ ! -L "$DEST/.zshrc" ]
-[ ! -e "$DEST/.config/mise/conf.d/dotfiles.toml" ]
-[ ! -e "$DEST/.config/mise/tasks/skills/local" ]
-[ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
-[ -L "$DEST/.claude/skills" ]
-[ "$DEST/.claude/skills" -ef "$DEST/.agents/skills" ]
-[ -x "$DEST/.claude/statusline-command.sh" ]
-[ -x "$DEST/.local/bin/dotfiles-diff" ]
-if [ "$(uname -s)" = Darwin ]; then
-    cmp "$REPO/machine-setup/private_Library/private_Application Support/private_Code/User/settings.json" \
-        "$DEST/Library/Application Support/Code/User/settings.json"
-    [ "$(stat -f '%Lp' "$DEST/.config/karabiner/karabiner.json")" = 600 ]
-else
-    [ ! -e "$DEST/Library/Application Support/Code/User/settings.json" ]
-    [ ! -e "$DEST/.config/karabiner/karabiner.json" ]
-fi
+# The global configuration deploys first, before any Skill repository exists.
+run_test_mise vars dotfiles_name='Test User' dotfiles_email=test@example.com >/dev/null
+run_logged dot apply "$MISE_CONFIG_TARGET" --yes
+cmp "$REPO/machine-setup/dot-config/mise/config.toml" "$DEST/.config/mise/config.toml"
+[ ! -e "$DEST/.gitconfig" ]
 
-# External Skills link to repository checkouts and replace mise's former links.
+# Bootstrap clones the repositories before it links Skills; stand in for the clones.
 skill_repos="$DEST/.local/share/agent-skills"
-sed -n '/^declared()/,/^}/p' "$EXTERNAL_TASK" | grep -E '^[a-z0-9-]+/' >"$TEST_DIR/declared-skills"
+sed -n 's|^"~/.agents/skills/.*source = "\([^"]*\)".*|\1|p' "$DEST/.config/mise/config.toml" >"$TEST_DIR/declared-skills"
+[ -s "$TEST_DIR/declared-skills" ]
 while IFS= read -r skill; do
     mkdir -p "$skill_repos/$skill"
     printf '%s\n' "$skill" >"$skill_repos/$skill/SKILL.md"
 done <"$TEST_DIR/declared-skills"
-mkdir -p "$skill_repos/ax/skills/old-extra" "$TEST_DIR/mise-data/skills/ax/ax"
-printf '%s\n' old >"$skill_repos/ax/skills/old-extra/SKILL.md"
-printf '%s\n' 'mise ax' >"$TEST_DIR/mise-data/skills/ax/ax/SKILL.md"
-ln -s "$TEST_DIR/mise-data/skills/ax/ax" "$DEST/.agents/skills/ax"
-ln -s "$skill_repos/ax/skills/old-extra" "$DEST/.agents/skills/old-extra"
-printf '%s\n' '{}' >"$DEST/.agents/skills/.mise-skills.json"
-if run_test_in_home "$EXTERNAL_TASK" --check >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'ax is not linked' "$TEST_DIR/skills.log"
-grep -q 'Undeclared external Agent Skill link .*/old-extra' "$TEST_DIR/skills.log"
-[ -L "$DEST/.agents/skills/ax" ]
-
-# A real directory at a declared name is left alone.
-mkdir "$DEST/.agents/skills/tdd"
-if run_test_in_home "$EXTERNAL_TASK" >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'tdd is blocked' "$TEST_DIR/skills.log"
-[ ! -L "$DEST/.agents/skills/tdd" ]
-rmdir "$DEST/.agents/skills/tdd"
-
-run_test_in_home "$EXTERNAL_TASK"
-[ "$(cat "$DEST/.claude/skills/ax/SKILL.md")" = ax/skills/ax ]
-[ "$(cat "$DEST/.claude/skills/tdd/SKILL.md")" = mattpocock-skills/skills/engineering/tdd ]
-[ ! -e "$DEST/.agents/skills/old-extra" ] && [ ! -L "$DEST/.agents/skills/old-extra" ]
-[ ! -e "$DEST/.agents/skills/.mise-skills.json" ]
-[ "$(cat "$TEST_DIR/mise-data/skills/ax/ax/SKILL.md")" = 'mise ax' ]
-[ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
-run_test_in_home "$EXTERNAL_TASK" --check
-
-# A Skill moved or removed upstream shows up as drift.
-rm "$skill_repos/ax/skills/ax/SKILL.md"
-if run_test_in_home "$EXTERNAL_TASK" --check >"$TEST_DIR/skills.log" 2>&1; then exit 1; fi
-grep -q 'ax/skills/ax is missing from its repository' "$TEST_DIR/skills.log"
-printf '%s\n' ax/skills/ax >"$skill_repos/ax/skills/ax/SKILL.md"
-run_test_in_home "$EXTERNAL_TASK" --check
-
-# Unmanaged local extension files are neither required nor generated.
-[ ! -e "$DEST/.zshrc.local" ]
-[ ! -e "$DEST/.zprofile.local" ]
-[ ! -e "$DEST/.gitconfig.local" ]
-
-grep -q '.zshrc.local' "$DEST/.zshrc"
-grep -q '.zprofile.local' "$DEST/.zprofile"
-grep -q 'path = .gitconfig.local' "$DEST/.gitconfig"
-grep -q 'path = .config/git/machine.inc' "$DEST/.gitconfig"
-grep -q 'name = "Test User"' "$DEST/.config/git/machine.inc"
-
-# Git accepts the generated include and resolves shared defaults through it.
-[ "$(HOME="$DEST" git config --global --includes --get user.name)" = "Test User" ]
-[ "$(HOME="$DEST" git config --global --includes --get user.email)" = "test@example.com" ]
-[ "$(HOME="$DEST" git config --global --includes --get fetch.prune)" = true ]
-[ "$(HOME="$DEST" git config --global --includes --get merge.conflictStyle)" = zdiff3 ]
-[ "$(HOME="$DEST" git config --global --includes --get push.autoSetupRemote)" = true ]
-
-# Once created by a user, arbitrary local extensions survive later applies.
-printf '%s\n' '# local zprofile' >"$DEST/.zprofile.local"
-printf '%s\n' '# local zshrc' >"$DEST/.zshrc.local"
-printf '%s\n' '# local gitconfig' >"$DEST/.gitconfig.local"
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO" \
-    --working-tree "$REPO" \
-    --destination "$DEST" \
-    --override-data '{"name":"Test User","email":"test@example.com","proxy":"","brewPrefix":"/opt/homebrew","installPersonalPackages":false}' \
-    apply \
-    --exclude scripts \
-    --force
-[ "$(cat "$DEST/.zprofile.local")" = '# local zprofile' ]
-[ "$(cat "$DEST/.zshrc.local")" = '# local zshrc' ]
-[ "$(cat "$DEST/.gitconfig.local")" = '# local gitconfig' ]
-
-# Frequently edited shared files are copied unchanged.
-for target in zprofile zshrc gitconfig; do
-    cmp "$REPO/machine-setup/dot_$target" "$DEST/.$target"
-done
-
-# Intel Macs use /usr/local for cask CLIs and can opt into personal tools/apps.
-INTEL_DATA='{"name":"Intel User","email":"intel@example.com","proxy":"","brewPrefix":"/usr/local","installPersonalPackages":true}'
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO" \
-    --working-tree "$REPO" \
-    --override-data "$INTEL_DATA" \
-    --output "$TEST_DIR/shellenv.zsh" \
-    execute-template --file "$REPO/machine-setup/dot_config/dotfiles/shellenv.zsh.tmpl"
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO" \
-    --working-tree "$REPO" \
-    --override-data "$INTEL_DATA" \
-    --output "$TEST_DIR/packages.sh" \
-    execute-template --file "$REPO/machine-setup/.chezmoiscripts/run_onchange_before_10-install-packages.sh.tmpl"
-chezmoi \
-    --config "$CONFIG" \
-    --source "$REPO" \
-    --working-tree "$REPO" \
-    --override-data "$INTEL_DATA" \
-    --output "$MISE_SCRIPT" \
-    execute-template --file "$REPO/machine-setup/.chezmoiscripts/run_onchange_after_20-install-mise-tools.sh.tmpl"
-grep -q '/usr/local/bin/brew.*shellenv' "$TEST_DIR/shellenv.zsh"
-grep -q 'mise.run' "$TEST_DIR/packages.sh"
-if grep -q 'brew bundle\|Homebrew/install' "$TEST_DIR/packages.sh"; then exit 1; fi
-grep -Fq "mise -C \"\$HOME\" bootstrap --only packages,repos,tools,task --yes" "$MISE_SCRIPT"
-
-# A standalone mise from before the Skill feature must update before config loads.
-BOOTSTRAP_HOME="$TEST_DIR/bootstrap-home"
-mkdir -p "$BOOTSTRAP_HOME/.local/bin"
-cat >"$BOOTSTRAP_HOME/.local/bin/mise" <<'EOF'
-#!/bin/sh
-set -eu
-[ "${MISE_NO_CONFIG:-}" = 1 ]
-case "$1" in
-    version) printf '%s macos-arm64\n' "$BOOTSTRAP_MISE_VERSION" ;;
-    self-update) printf '%s\n' "$*" ;;
-    *) exit 1 ;;
-esac
-EOF
-chmod +x "$BOOTSTRAP_HOME/.local/bin/mise"
-minimum_version=$(run_test_mise config get --global min_version)
-HOME="$BOOTSTRAP_HOME" BOOTSTRAP_MISE_VERSION=2026.12.2 sh "$TEST_DIR/packages.sh" >"$TEST_DIR/bootstrap-update"
-grep -Fxq "self-update $minimum_version --yes --no-plugins" "$TEST_DIR/bootstrap-update"
-HOME="$BOOTSTRAP_HOME" BOOTSTRAP_MISE_VERSION="$minimum_version" sh "$TEST_DIR/packages.sh" >"$TEST_DIR/bootstrap-update"
-[ ! -s "$TEST_DIR/bootstrap-update" ]
-
-# mise's former [skills] declarations are removed from existing machines.
-mkdir -p "$DEST/.config/mise/conf.d"
-printf '%s\n' '[skills]' >"$DEST/.config/mise/conf.d/skills.toml"
-chezmoi --config "$CONFIG" --source "$REPO" --working-tree "$REPO" --destination "$DEST" \
-    --override-data '{"name":"Test User","email":"test@example.com","proxy":"","brewPrefix":"/opt/homebrew","installPersonalPackages":false}' \
-    apply --exclude scripts --force
-[ ! -e "$DEST/.config/mise/conf.d/skills.toml" ]
-
-# Every repository named by a Skill declaration is cloned by bootstrap.
 cut -d/ -f1 "$TEST_DIR/declared-skills" | sort -u | while IFS= read -r repo; do
     grep -Fq "\"~/.local/share/agent-skills/$repo\" = " "$DEST/.config/mise/config.toml"
 done
+apply_dotfiles
 
-# Exercise native profile selection without touching the user's mise state.
-run_test_mise config --no-header >"$TEST_DIR/work-configs"
-if grep -q 'config.personal.toml' "$TEST_DIR/work-configs"; then exit 1; fi
-run_test_mise run --dry-run steam:install >"$TEST_DIR/work-steam-plan" 2>&1
-if grep -q 'brew-cask:steam' "$TEST_DIR/work-steam-plan"; then exit 1; fi
-chezmoi --config "$CONFIG" --source "$REPO" --working-tree "$REPO" \
-    --destination "$DEST" --override-data "$INTEL_DATA" apply --exclude scripts --force
-run_test_mise config --no-header >"$TEST_DIR/personal-configs"
-grep -q 'config.personal.toml' "$TEST_DIR/personal-configs"
-cmp "$REPO/machine-setup/dot_config/mise/config.toml" "$DEST/.config/mise/config.toml"
-run_test_mise tasks validate >"$TEST_DIR/tasks-validation" 2>&1
-run_test_mise run --dry-run vscode:install >"$TEST_DIR/extensions-plan" 2>&1
-grep -q -- '--install-extension "golang.go"' "$TEST_DIR/extensions-plan"
+# Shared files are regular copies, and leftovers from that version are gone.
+for target in zprofile zshrc gitconfig; do
+    [ ! -L "$DEST/.$target" ]
+    cmp "$REPO/machine-setup/dot-$target" "$DEST/.$target"
+done
+for legacy in .config/mise/miserc.toml .config/mise/tasks/skills/install .local/bin/dotfiles-diff; do
+    [ ! -e "$DEST/$legacy" ]
+done
+[ "$DEST/.claude/skills" -ef "$DEST/.agents/skills" ]
+[ "$DEST/.codex/AGENTS.md" -ef "$DEST/.agents/AGENTS.md" ]
+[ -x "$DEST/.claude/statusline-command.sh" ]
+[ -x "$DEST/.config/mise/tasks/disk/clean" ]
+if find "$DEST" -name '*.tera' -o -name 'dot-*' | grep -q .; then exit 1; fi
+VSCODE_SETTINGS="$DEST/Library/Application Support/Code/User/settings.json"
+if [ "$(uname -s)" = Darwin ]; then
+    cmp "$REPO/machine-setup/Library/Application Support/Code/User/settings.json" "$VSCODE_SETTINGS"
+    [ "$(stat -f '%Lp' "$DEST/.config/karabiner/karabiner.json")" = 600 ]
+else
+    [ ! -e "$DEST/Library" ]
+    [ ! -e "$DEST/.config/karabiner" ]
+fi
 
-# The Chrome declaration protects it from prune. Its environment enables installation.
-grep -q '^"brew-cask:google-chrome" = .*env = "chrome-install"' "$DEST/.config/mise/config.toml"
-if grep -q '^"brew-cask:google-chrome" =' "$DEST/.config/mise/config.personal.toml"; then exit 1; fi
-run_test_mise run --dry-run bootstrap >"$TEST_DIR/bootstrap-plan" 2>&1
-grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/bootstrap-plan"
-grep -q 'skills:install' "$TEST_DIR/bootstrap-plan"
-if grep -q 'skills:local' "$TEST_DIR/bootstrap-plan"; then exit 1; fi
-run_test_mise run --dry-run update >"$TEST_DIR/update-plan" 2>&1
-grep -q 'mise self-update --yes --no-plugins' "$TEST_DIR/update-plan"
-grep -q 'mise up --global' "$TEST_DIR/update-plan"
-grep -q 'skills:install' "$TEST_DIR/update-plan"
-grep -q 'mise bootstrap repos update --yes' "$TEST_DIR/update-plan"
-run_test_mise run --dry-run packages:install >"$TEST_DIR/packages-plan" 2>&1
-grep -q 'mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes' "$TEST_DIR/packages-plan"
-run_test_mise run --dry-run packages:upgrade >"$TEST_DIR/upgrade-plan" 2>&1
-grep -q 'mise bootstrap packages upgrade --yes' "$TEST_DIR/upgrade-plan"
-if grep -q 'google-chrome' "$TEST_DIR/upgrade-plan"; then exit 1; fi
+# Git accepts the generated include and resolves shared defaults through it.
+git_config() { HOME="$DEST" git config --global --includes --get "$1"; }
+[ "$(git_config user.name)" = "Test User" ]
+[ "$(git_config user.email)" = "test@example.com" ]
+[ "$(git_config ghq.root)" = "$DEST/src" ]
+[ "$(git_config fetch.prune)" = true ]
+[ "$(git_config merge.conflictStyle)" = zdiff3 ]
+[ "$(git_config push.autoSetupRemote)" = true ]
+if git_config http.proxy; then exit 1; fi
+if grep -q 'proxy=' "$DEST/.config/dotfiles/shellenv.zsh"; then exit 1; fi
 
-# Steam is personal, and only its install environment activates the declaration.
-grep -q '^"brew-cask:steam" = .*env = "steam-install"' "$DEST/.config/mise/config.personal.toml"
-steam_install='mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes'
-grep -q "$steam_install" "$TEST_DIR/bootstrap-plan"
-grep -q "$steam_install" "$TEST_DIR/packages-plan"
-if grep -q 'brew-cask:steam' "$TEST_DIR/upgrade-plan"; then exit 1; fi
+# Declared Skills link to their repositories; other Skills stay.
+[ "$(cat "$DEST/.claude/skills/ax/SKILL.md")" = ax/skills/ax ]
+[ "$(cat "$DEST/.claude/skills/tdd/SKILL.md")" = mattpocock-skills/skills/engineering/tdd ]
+[ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
 
-# `mise use -g` keeps writing the ordinary global file with a profile selected.
-run_test_mise use -g --remove bat >"$TEST_DIR/use-output" 2>&1
-if grep -q '^bat = ' "$DEST/.config/mise/config.toml"; then exit 1; fi
-cmp "$REPO/machine-setup/dot_config/mise/config.personal.toml" "$DEST/.config/mise/config.personal.toml"
-# The same noninteractive apply can replace a shared file after a source update.
-printf '\n# source update\n' >>"$REPO/machine-setup/dot_zshrc"
-chezmoi --config "$CONFIG" --source "$REPO" --working-tree "$REPO" \
-    --destination "$DEST" \
-    --override-data '{"name":"Intel User","email":"intel@example.com","proxy":"","brewPrefix":"/usr/local","installPersonalPackages":false}' \
-    apply --exclude scripts --force
-cmp "$REPO/machine-setup/dot_zshrc" "$DEST/.zshrc"
-run_test_mise config --no-header >"$TEST_DIR/work-configs"
-if grep -q 'config.personal.toml' "$TEST_DIR/work-configs"; then exit 1; fi
+# A second apply has nothing to do.
+run_logged dot status --missing
+run_logged dot apply
+grep -q 'all files are applied' "$TEST_DIR/log"
+
+# Local extension files survive every apply.
+[ "$(cat "$DEST/.zprofile.local")" = '# local zprofile' ]
+[ "$(cat "$DEST/.zshrc.local")" = '# local zshrc' ]
+[ "$(cat "$DEST/.gitconfig.local")" = '# local gitconfig' ]
+grep -q '.zshrc.local' "$DEST/.zshrc"
+grep -q '.zprofile.local' "$DEST/.zprofile"
+grep -q 'path = .gitconfig.local' "$DEST/.gitconfig"
+
+# An edit to a deployed file is drift, is not silently overwritten, and can be imported.
+printf '\n# local edit\n' >>"$DEST/.zshrc"
+printf '\n# local edit\n' >>"$DEST/.config/mise/config.toml"
+if [ "$(uname -s)" = Darwin ]; then printf '\n// local edit\n' >>"$VSCODE_SETTINGS"; fi
+if run_test_mise dot status --missing >/dev/null 2>&1; then exit 1; fi
+if run_test_mise dot apply </dev/null >"$TEST_DIR/log" 2>&1; then exit 1; fi
+grep -q '# local edit' "$DEST/.zshrc"
+run_logged dot add --changed --yes
+cmp "$REPO/machine-setup/dot-zshrc" "$DEST/.zshrc"
+grep -q '# local edit' "$REPO/machine-setup/dot-zshrc"
+grep -q '# local edit' "$REPO/machine-setup/dot-config/mise/config.toml"
+if [ "$(uname -s)" = Darwin ]; then
+    grep -q '// local edit' "$REPO/machine-setup/Library/Application Support/Code/User/settings.json"
+fi
+run_logged dot status --missing
+
+# A source update replaces an unedited deployed file.
+printf '\n# source update\n' >>"$REPO/machine-setup/dot-zshrc"
+apply_dotfiles
+cmp "$REPO/machine-setup/dot-zshrc" "$DEST/.zshrc"
+
+# A Skill that is no longer declared is reported, and pruning removes only its link.
+sed '/skills\/tdd"/d' "$REPO/machine-setup/dot-config/mise/config.toml" >"$TEST_DIR/config.toml"
+cp "$TEST_DIR/config.toml" "$REPO/machine-setup/dot-config/mise/config.toml"
+apply_dotfiles
+run_logged dot status
+grep 'skills/tdd' "$TEST_DIR/log" | grep -q orphaned
+run_logged dot apply --prune --yes
+[ ! -L "$DEST/.agents/skills/tdd" ]
+[ -f "$skill_repos/mattpocock-skills/skills/engineering/tdd/SKILL.md" ]
+[ -L "$DEST/.agents/skills/ax" ]
+[ "$(cat "$DEST/.agents/skills/external/SKILL.md")" = external ]
+
+# A Skill moved or removed upstream is drift, and a real directory at a declared name is kept.
+mv "$skill_repos/ax/skills/ax" "$skill_repos/ax/skills/moved"
+if run_test_mise dot status --missing >/dev/null 2>&1; then exit 1; fi
+mv "$skill_repos/ax/skills/moved" "$skill_repos/ax/skills/ax"
+rm "$DEST/.agents/skills/ax"
+mkdir "$DEST/.agents/skills/ax"
+printf '%s\n' mine >"$DEST/.agents/skills/ax/SKILL.md"
+if run_test_mise dot apply --yes >/dev/null 2>&1; then exit 1; fi
+[ "$(cat "$DEST/.agents/skills/ax/SKILL.md")" = mine ]
+rm -r "$DEST/.agents/skills/ax"
+
+# Proxy and prefix values reach the generated fragments.
+run_test_mise vars dotfiles_proxy=http://proxy.example:8080 dotfiles_brew_prefix=/usr/local >/dev/null
+apply_dotfiles
+[ "$(git_config http.proxy)" = http://proxy.example:8080 ]
+grep -q '/usr/local/bin/brew.*shellenv' "$DEST/.config/dotfiles/shellenv.zsh"
+grep -q '^export https_proxy="http://proxy.example:8080"' "$DEST/.config/dotfiles/shellenv.zsh"
 zsh -n "$DEST/.zprofile"
 zsh -n "$DEST/.zshrc"
-zsh -n "$TEST_DIR/shellenv.zsh"
+zsh -n "$DEST/.config/dotfiles/shellenv.zsh"
+
+# The apply task deploys the global configuration before the full bootstrap.
+run_logged run --dry-run apply
+awk '/mise dot apply .*\.config\/mise/ { first = NR } /mise bootstrap/ { second = NR } END { exit !(first && first < second) }' "$TEST_DIR/log"
+
+# The personal profile is off by default and is remembered per machine.
+run_logged config --no-header
+if grep -q 'config.personal.toml' "$TEST_DIR/log"; then exit 1; fi
+run_logged run --dry-run steam:install
+if grep -q 'brew-cask:steam' "$TEST_DIR/log"; then exit 1; fi
+run_logged -E personal bootstrap --save-env --only dotfiles --yes
+run_logged config --no-header
+grep -q 'config.personal.toml' "$TEST_DIR/log"
+apply_dotfiles
+run_logged config --no-header
+grep -q 'config.personal.toml' "$TEST_DIR/log"
+run_logged tasks validate
+run_logged run --dry-run vscode:install
+grep -q -- '--install-extension "golang.go"' "$TEST_DIR/log"
+
+# Chrome and Steam install through their own environments and stay out of bulk upgrades.
+chrome_install='mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes'
+steam_install='mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes'
+grep -q '^"brew-cask:google-chrome" = .*env = "chrome-install"' "$DEST/.config/mise/config.toml"
+grep -q '^"brew-cask:steam" = .*env = "steam-install"' "$DEST/.config/mise/config.personal.toml"
+for task in bootstrap packages:install; do
+    run_logged run --dry-run "$task"
+    if [ "$(uname -s)" = Darwin ]; then
+        grep -q "$chrome_install" "$TEST_DIR/log"
+        grep -q "$steam_install" "$TEST_DIR/log"
+    fi
+done
+run_logged run --dry-run packages:upgrade
+grep -q 'mise bootstrap packages upgrade --yes' "$TEST_DIR/log"
+if grep -q 'google-chrome\|brew-cask:steam' "$TEST_DIR/log"; then exit 1; fi
+run_logged run --dry-run update
+grep -q 'mise self-update --yes --no-plugins' "$TEST_DIR/log"
+grep -q 'mise up --global' "$TEST_DIR/log"
+grep -q 'mise bootstrap repos update --yes' "$TEST_DIR/log"
+
+# `mise use -g` keeps writing the ordinary global file with a profile selected.
+run_logged use -g --remove bat
+if grep -q '^bat = ' "$DEST/.config/mise/config.toml"; then exit 1; fi
+cmp "$REPO/machine-setup/dot-config/mise/config.personal.toml" "$DEST/.config/mise/config.personal.toml"
 
 # Completion initialization loads mise-managed completions, caches the audit,
 # and rejects insecure user directories without opening an interactive prompt.
@@ -314,12 +273,3 @@ esac
 case "$zsh_output" in
     *"Ignore insecure directories"* | *"compinit: initialization aborted"*) exit 1 ;;
 esac
-
-sh -n "$TEST_DIR/packages.sh"
-sh -n "$MISE_SCRIPT"
-sh -n "$EXTERNAL_TASK"
-if command -v shellcheck >/dev/null 2>&1; then
-    shellcheck "$TEST_DIR/packages.sh"
-    shellcheck "$MISE_SCRIPT"
-    shellcheck "$EXTERNAL_TASK"
-fi

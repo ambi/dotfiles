@@ -12,5 +12,5 @@ if (( $+commands[mise] )); then
   eval "$(mise activate zsh --shims)"
 fi
 
-## Machine-specific settings, intentionally unmanaged by chezmoi
+## Machine-specific settings, intentionally unmanaged by mise
 [[ -r "$HOME/.zprofile.local" ]] && source "$HOME/.zprofile.local"
