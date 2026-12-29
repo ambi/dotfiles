@@ -6,7 +6,11 @@
 
 Agent Skills, including the ones authored here before, live in their own
 repositories (such as [ambi/skills](https://github.com/ambi/skills)); this
-repository only declares which of them to link.
+repository declares which of them to link into `$HOME`.
+
+For work on this repository itself, `.agents/skills/` and `docs/development/`
+hold copies of the issue workflow Skills and development guides from ambi/skills.
+[AGENTS.md](AGENTS.md) holds the settings they use. Chezmoi does not deploy these files.
 
 The detailed rationale and the boundary between shared and machine-specific settings are documented in [DESIGN.md](DESIGN.md).
 
