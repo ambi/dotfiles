@@ -1,10 +1,9 @@
-min_version = "2026.12.3"
+min_version = "2026.12.19"
 
 [tools]
 ast-grep = "latest"
 bat = "latest"
 bun = "latest"
-chezmoi = "latest"
 claude-code = "latest"
 codex = "latest"
 colima = { version = "latest", os = ["macos/arm64"] }
@@ -55,6 +54,42 @@ adopt = true
 "~/.local/share/agent-skills/ambi-skills" = { url = "https://github.com/ambi/skills.git" }
 "~/.local/share/agent-skills/ast-grep" = { url = "https://github.com/ast-grep/agent-skill.git" }
 
+# Link each declared Agent Skill from its repository; other Skills in the directory are left alone.
+[dotfile_groups.skills]
+root = "~/.local/share/agent-skills"
+target = "~/.agents/skills"
+exclude = ["/*"]
+
+[dotfile_groups.skills.entries]
+"~/.agents/skills/ask-matt" = { source = "mattpocock-skills/skills/engineering/ask-matt", mode = "symlink" }
+"~/.agents/skills/code-review" = { source = "mattpocock-skills/skills/engineering/code-review", mode = "symlink" }
+"~/.agents/skills/codebase-design" = { source = "mattpocock-skills/skills/engineering/codebase-design", mode = "symlink" }
+"~/.agents/skills/diagnosing-bugs" = { source = "mattpocock-skills/skills/engineering/diagnosing-bugs", mode = "symlink" }
+"~/.agents/skills/domain-modeling" = { source = "mattpocock-skills/skills/engineering/domain-modeling", mode = "symlink" }
+"~/.agents/skills/grill-with-docs" = { source = "mattpocock-skills/skills/engineering/grill-with-docs", mode = "symlink" }
+"~/.agents/skills/implement" = { source = "mattpocock-skills/skills/engineering/implement", mode = "symlink" }
+"~/.agents/skills/improve-codebase-architecture" = { source = "mattpocock-skills/skills/engineering/improve-codebase-architecture", mode = "symlink" }
+"~/.agents/skills/prototype" = { source = "mattpocock-skills/skills/engineering/prototype", mode = "symlink" }
+"~/.agents/skills/research" = { source = "mattpocock-skills/skills/engineering/research", mode = "symlink" }
+"~/.agents/skills/setup-matt-pocock-skills" = { source = "mattpocock-skills/skills/engineering/setup-matt-pocock-skills", mode = "symlink" }
+"~/.agents/skills/tdd" = { source = "mattpocock-skills/skills/engineering/tdd", mode = "symlink" }
+"~/.agents/skills/to-spec" = { source = "mattpocock-skills/skills/engineering/to-spec", mode = "symlink" }
+"~/.agents/skills/to-tickets" = { source = "mattpocock-skills/skills/engineering/to-tickets", mode = "symlink" }
+"~/.agents/skills/triage" = { source = "mattpocock-skills/skills/engineering/triage", mode = "symlink" }
+"~/.agents/skills/wayfinder" = { source = "mattpocock-skills/skills/engineering/wayfinder", mode = "symlink" }
+"~/.agents/skills/wizard" = { source = "mattpocock-skills/skills/engineering/wizard", mode = "symlink" }
+"~/.agents/skills/grill-me" = { source = "mattpocock-skills/skills/productivity/grill-me", mode = "symlink" }
+"~/.agents/skills/grilling" = { source = "mattpocock-skills/skills/productivity/grilling", mode = "symlink" }
+"~/.agents/skills/handoff" = { source = "mattpocock-skills/skills/productivity/handoff", mode = "symlink" }
+"~/.agents/skills/teach" = { source = "mattpocock-skills/skills/productivity/teach", mode = "symlink" }
+"~/.agents/skills/to-questionnaire" = { source = "mattpocock-skills/skills/productivity/to-questionnaire", mode = "symlink" }
+"~/.agents/skills/wait-what" = { source = "mattpocock-skills/skills/productivity/wait-what", mode = "symlink" }
+"~/.agents/skills/writing-for-agents" = { source = "mattpocock-skills/skills/productivity/writing-for-agents", mode = "symlink" }
+"~/.agents/skills/ax" = { source = "ax/skills/ax", mode = "symlink" }
+"~/.agents/skills/ast-grep" = { source = "ast-grep/ast-grep/skills/ast-grep", mode = "symlink" }
+"~/.agents/skills/ast-grep-outline" = { source = "ast-grep/ast-grep/skills/ast-grep-outline", mode = "symlink" }
+"~/.agents/skills/setup-repo" = { source = "ambi-skills/skills/setup-repo", mode = "symlink" }
+
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
 depends = ["chrome:install", "steam:install"]
@@ -69,8 +104,8 @@ description = "Update Zsh plugin and external Agent Skill repositories"
 run = "mise bootstrap repos update --yes"
 
 [tasks.bootstrap]
-description = "Install Chrome, Steam, VS Code extensions, and Agent Skills after bootstrap packages and tools"
-depends = ["chrome:install", "steam:install", "vscode:install", "skills:install"]
+description = "Install Chrome, Steam, and VS Code extensions after bootstrap packages and tools"
+depends = ["chrome:install", "steam:install", "vscode:install"]
 
 [tasks.update]
 description = "Upgrade mise, global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
@@ -80,7 +115,6 @@ run = [
   "mise up --global",
   { task = "packages:upgrade" },
   { task = "repos:update" },
-  { task = "skills:install" },
   { task = "vscode:upgrade" },
 ]
 

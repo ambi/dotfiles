@@ -1,8 +1,9 @@
 # dotfiles
 
-- `machine-setup/` contains the files [chezmoi](https://www.chezmoi.io/) deploys
-  into `$HOME`, including shared configuration, machine-specific templates,
-  and the global [mise](https://mise.jdx.dev/) configuration.
+- `machine-setup/` contains the files [mise](https://mise.jdx.dev/) deploys into
+  `$HOME`, including shared configuration, machine-specific templates, and the
+  global mise configuration. A leading `dot-` in a name becomes `.`.
+- `mise.toml` declares how those files are deployed and which values differ per machine.
 
 Agent Skills, including the ones authored here before, live in their own
 repositories (such as [ambi/skills](https://github.com/ambi/skills)); this
@@ -10,31 +11,73 @@ repository declares which of them to link into `$HOME`.
 
 For work on this repository itself, `.agents/skills/` and `docs/development/`
 hold copies of the issue workflow Skills and development guides from ambi/skills.
-[AGENTS.md](AGENTS.md) holds the settings they use. Chezmoi does not deploy these files.
+[AGENTS.md](AGENTS.md) holds the settings they use. They are not deployed into `$HOME`.
 
 The detailed rationale and the boundary between shared and machine-specific settings are documented in [DESIGN.md](DESIGN.md).
 
 ## Set up a new machine
 
+Install mise, clone the repository to `~/src/dotfiles`, and apply it:
+
 ```shell
-sh -c "$(curl -fsLS https://get.chezmoi.io)" -- \
-    init --apply --purge-binary \
-    git@github.com:ambi/dotfiles.git \
-    --source "$HOME/src/dotfiles"
+curl -fsSL https://mise.run | sh
+export PATH="$HOME/.local/bin:$PATH"
+git clone git@github.com:ambi/dotfiles.git ~/src/dotfiles
+cd ~/src/dotfiles
+mise trust
+mise vars prompt
+mise run apply
 ```
 
-The bootstrap installer runs a temporary chezmoi binary and removes it after the apply.
-The initial run prompts for the Git name, email address, optional HTTP proxy, and whether to install personal packages.
-The before script installs the required mise release or updates an older
-standalone copy at `~/.local/bin/mise`. Chezmoi deploys the configuration and
-invokes the software bootstrap when its declarations change.
-mise installs chezmoi itself, tools, applications,
+`mise vars prompt` asks for the Git name, email address, and optional HTTP proxy.
+`mise run apply` deploys the configuration, then installs tools, applications,
 fonts, Zsh plugins, VS Code extensions, and Agent Skills.
-Setup requires mise 2026.12.3 or newer and works without Homebrew.
-If an older standalone mise already refuses to load the new configuration, run
-`MISE_NO_CONFIG=1 mise self-update 2026.12.3 --no-plugins`.
+Setup requires mise 2026.12.19 or newer and works without Homebrew.
+
+On a personal machine, also select the `personal` profile, which adds FFmpeg,
+WebP utilities, and Steam. mise remembers the choice:
+
+```shell
+mise -E personal bootstrap --save-env
+```
+
+If an older standalone mise refuses to load the configuration, run
+`MISE_NO_CONFIG=1 mise self-update 2026.12.19 --no-plugins`.
 Naming the release skips mise's minimum-release-age filter.
-Personal machines additionally install FFmpeg, WebP utilities, and Steam.
+
+### Move a machine from chezmoi to mise
+
+Machines set up before this repository dropped chezmoi need these steps once.
+
+1. In the checkout, apply the last chezmoi-based version, so that no older leftovers remain:
+
+   ```shell
+   git switch --detach c1b67e7
+   chezmoi apply
+   ```
+
+2. Note the machine's values from `chezmoi data`: `name`, `email`, `proxy`, and
+   `installPersonalPackages`.
+3. Switch to the current version and save the values. Leave out `dotfiles_proxy`
+   when the proxy is empty:
+
+   ```shell
+   git switch main && git pull
+   MISE_NO_CONFIG=1 mise self-update 2026.12.19 --no-plugins   # only if mise is older
+   mise trust
+   mise vars dotfiles_name="NAME" dotfiles_email="EMAIL" dotfiles_proxy="PROXY"
+   ```
+
+4. Review the changes with `mise dot diff`. Only comments in generated files, the
+   mise configuration, link paths, and removed files (`miserc.toml`,
+   `skills/install`, and `dotfiles-diff`) should differ.
+5. Run `mise run apply`. If `installPersonalPackages` was `true`, then run
+   `mise -E personal bootstrap --save-env`.
+6. Confirm the result with `mise run diff`. Then delete `~/.config/chezmoi` and
+   uninstall chezmoi with `mise uninstall --all chezmoi`.
+
+To go back before step 6, run `git switch --detach c1b67e7` and
+`mise exec chezmoi -- chezmoi apply --force`.
 
 ## Daily operations
 
@@ -42,13 +85,16 @@ After setup, run `mise run update` from any directory to update mise itself, CLI
 external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions.
 The global configuration in `~/.config/mise/` supplies the lists.
 
+Run the configuration commands and repository checks from the checkout, or add
+`-C ~/src/dotfiles` after `mise`. The other commands work in any directory.
+
 | Task | Command |
 |---|---|
-| Deploy changes under `machine-setup/` | `git pull && chezmoi apply` from the checkout |
-| Preview configuration changes | `chezmoi diff` |
-| Audit all managed local state | `dotfiles-diff` |
-| Edit and deploy a shared configuration file | `chezmoi edit --apply ~/.zshrc` |
-| Import an edited configuration file into the checkout | `chezmoi re-add ~/.vimrc` |
+| Deploy changes under `machine-setup/` | `git pull && mise run apply` |
+| Preview configuration changes | `mise dot diff` |
+| Audit all managed local state | `mise run diff` |
+| Import edited configuration files into the checkout | `mise dot add --changed` |
+| Remove links to Skills that are no longer declared | `mise dot apply --prune` |
 | Upgrade tools, external skills, apps, fonts, Zsh plugins, and VS Code extensions | `mise run update` |
 | Upgrade global CLI tools only | `mise up --global` |
 | Upgrade applications and fonts | `mise run packages:upgrade` |
@@ -56,14 +102,13 @@ The global configuration in `~/.config/mise/` supplies the lists.
 | List installed VS Code extensions | `mise run vscode:list` |
 | Upgrade installed VS Code extensions | `mise run vscode:upgrade` |
 | Preview macOS development cache cleanup | `mise run disk:clean` |
-| Check shared configuration state | `chezmoi verify` |
-| Run repository checks | `mise run check` from the checkout |
+| Run repository checks | `mise run check` |
 
-`dotfiles-diff` checks chezmoi-managed files and pending setup scripts,
-tools, bootstrap packages and repos, and
-whether the installed external Skills match the declarations.
-It does not install, update, or remove software, and exits with 0 when everything
-matches, 1 when it finds drift, and 2 when a check cannot complete.
+`mise run diff` shows changed configuration files, tool versions that no
+configuration references, and the state of tools, packages, repositories, and
+Skill links. It does not install, update, or remove software, and it fails when
+something declared is missing or differs. Unreferenced tool versions are listed
+but do not make it fail.
 The cask status check may fetch package metadata over the network.
 Available package or tool upgrades are not configuration drift.
 Legacy Homebrew packages outside the mise declarations are not audited.
@@ -75,14 +120,15 @@ Editing a deployed file changes only the copy under `$HOME`. Review differences
 or import a change that belongs in the shared configuration:
 
 ```shell
-chezmoi diff ~/.vimrc
-chezmoi re-add ~/.vimrc
+mise dot diff ~/.vimrc
+mise dot add ~/.vimrc
 git diff
 ```
 
 The same commands work for `.zprofile`, `.zshrc`, and `.gitconfig`.
-Run apply in a terminal to review any overwrite prompts.
-For generated files, change the chezmoi prompt values or templates.
+`mise run apply` asks before it overwrites a deployed file, and stops when there
+is no terminal to ask in. Set `MISE_YES=1` to accept every change.
+For generated files, change the values with `mise vars` or edit the templates.
 
 ### Recover disk space on macOS
 
@@ -111,33 +157,36 @@ downloads, Go fuzzing inputs, and installed mise tools are kept.
 
 ## Machine-specific settings
 
-The generated chezmoi configuration stores the values needed to render three machine-specific fragments:
+mise stores the answers of `mise vars prompt` outside the checkout, in
+`~/.local/state/mise/vars.toml`, and renders two machine-specific fragments from them:
 
 - `~/.config/dotfiles/shellenv.zsh` contains the Homebrew environment and optional proxy.
 - `~/.config/git/machine.inc` contains Git identity, the ghq root, and optional proxy.
-- `~/.config/mise/miserc.toml` selects the mise package profile.
 
 `.zprofile` and `.gitconfig` load these fragments, while the frequently edited shared files remain regular files.
 
 | Variable | Purpose |
 |---|---|
-| `name` | Git `user.name` |
-| `email` | Git `user.email` |
-| `proxy` | Proxy settings in `.zprofile` and `.gitconfig`; an empty value omits them |
-| `brewPrefix` | Homebrew prefix derived from the OS and architecture |
-| `installPersonalPackages` | Whether FFmpeg, WebP utilities, and Steam are installed |
+| `dotfiles_name` | Git `user.name` |
+| `dotfiles_email` | Git `user.email` |
+| `dotfiles_proxy` | Proxy settings in `.zprofile` and `.gitconfig`; an empty value omits them |
+| `dotfiles_brew_prefix` | Homebrew prefix derived from the OS and architecture |
 
-Run `chezmoi init --prompt` to answer the prompts again.
-Existing installations made before `installPersonalPackages` was added treat it as `false` until the configuration is regenerated or edited.
+Run `mise vars` in the checkout to list the values, and `mise vars NAME=VALUE`
+followed by `mise run apply` to change one.
 
-Arbitrary per-machine configuration belongs in files that chezmoi intentionally does not manage:
+The package profile is a third machine-specific setting.
+`mise -E personal bootstrap --save-env` writes it to `~/.config/mise/miserc.local.toml`.
+To leave the profile, delete that file.
+
+Arbitrary per-machine configuration belongs in files that this repository intentionally does not manage:
 
 - `~/.zprofile.local` for login-shell environment variables and commands
 - `~/.zshrc.local` for interactive-shell aliases, functions, and commands
 - `~/.gitconfig.local` for any Git sections or overrides
 
 The shared shell and Git configuration loads these files when present.
-Create and edit them directly; `chezmoi apply` will not overwrite them.
+Create and edit them directly; `mise run apply` will not overwrite them.
 These local extension files cannot be imported as-is because they are intentionally outside the managed set.
 Move a setting into the corresponding shared file when it should become portable.
 Do not store secrets in tracked files.
@@ -163,56 +212,56 @@ Untracked files are excluded so the check never scans beyond the index and track
 Only portable, intentional settings are tracked.
 Application history, sessions, credentials, caches, and generated state stay local.
 
-- Chezmoi deploys Karabiner and VS Code settings as regular files on macOS.
+- mise deploys Karabiner and VS Code settings as regular files on macOS.
 - `~/.claude/settings.json` is not tracked because its local UI state and plugin enablement do not make plugin installation reproducible.
 
 ## Coding agents and Agent Skills
 
 `~/.claude` and `~/.codex` contain history, sessions, and other application state, so only selected files are managed.
 
-Chezmoi installs the global mise configuration and links `~/.claude/skills`
-to `~/.agents/skills`.
+`~/.claude/skills` links to `~/.agents/skills`.
 
 Instructions shared by every coding agent live in `~/.agents/AGENTS.md`.
 `~/.claude/CLAUDE.md` imports that file, and `~/.codex/AGENTS.md` links to it.
 Put Claude-only instructions in `CLAUDE.md` below the import. After editing a
-deployed file, run `chezmoi re-add` on it.
+deployed file, run `mise dot add` on it.
 
 Skills come from Git repositories that `[bootstrap.repos]` clones under
-`~/.local/share/agent-skills/`. The `skills:install` task lists each Skill's
-directory in those repositories and links it into `~/.agents/skills/`.
-It removes links that no declaration names, including those left by mise's
-former `[skills]` support. To add or remove an external Skill, edit the list in
-`machine-setup/dot_config/mise/tasks/skills/executable_install`; for a new
-repository, also add it to `[bootstrap.repos]`. Then run `chezmoi apply`.
-`mise run repos:update` pulls new Skill revisions, and `dotfiles-diff`
+`~/.local/share/agent-skills/`. The `skills` dotfile group in the global mise
+configuration links each declared Skill's directory into `~/.agents/skills/`
+and leaves other Skills there alone.
+To add an external Skill, add an entry to `[dotfile_groups.skills.entries]` in
+`machine-setup/dot-config/mise/config.toml`; for a new repository, also add it to
+`[bootstrap.repos]`. Then run `mise run apply`.
+To remove one, delete its entry, run `mise run apply`, and then run
+`mise dot apply --prune`.
+`mise run repos:update` pulls new Skill revisions, and `mise run diff`
 reports missing, broken, or undeclared links.
 
 ## Package management
 
-`machine-setup/dot_config/mise/` supplies the global mise configuration and
+`machine-setup/dot-config/mise/` supplies the global mise configuration and
 profile declarations. After `mise use -g TOOL`, import the change into the checkout:
 
 ```shell
-chezmoi re-add ~/.config/mise/config.toml
+mise -C ~/src/dotfiles dot add ~/.config/mise/config.toml
 ```
 
-`miserc.toml` selects mise's `personal` environment when
-`installPersonalPackages` is enabled. That loads `config.personal.toml` in every
+On personal machines, `miserc.local.toml` selects mise's `personal` environment. That loads `config.personal.toml` in every
 directory, while `mise use -g` continues writing to the common `config.toml`.
 `MISE_ENV`, `mise -E`, and project environment selections can override the machine
 default. Check the active files with `mise config` when using those overrides.
 
 | Software | Declaration and installation |
 |---|---|
-| Shared CLI tools, including chezmoi, Claude Code, Codex | Global `[tools]` |
+| Shared CLI tools, including Claude Code and Codex | Global `[tools]` |
 | Personal FFmpeg and WebP utilities | `config.personal.toml` tools |
 | macOS apps and fonts | `[bootstrap.packages]` with `brew-cask:` entries |
 | Chrome, with updates owned by Chrome itself | `chrome:install` task activates the `chrome-install` environment |
 | Personal Steam, with updates owned by Steam itself | `steam:install` task activates the `steam-install` environment |
 | Zsh plugins | `[bootstrap.repos]` |
 | VS Code extensions | `vscode:install` task in the global `config.toml` |
-| External Agent Skills | `[bootstrap.repos]` and the `skills:install` task |
+| External Agent Skills | `[bootstrap.repos]` and `[dotfile_groups.skills]` |
 | Repository validators | Repository-local `mise.toml` |
 
 The [Conda backend](https://mise.jdx.dev/dev-tools/backends/conda.html) installs
@@ -230,8 +279,8 @@ The [`rex-app` cask](https://formulae.brew.sh/cask/rex-app) requires macOS 15
 or newer. mise installs the cask's CLI link and shell completions.
 Rex can also update itself.
 
-When software declarations change, `chezmoi apply` reruns mise's global
-bootstrap to install missing packages, repos, CLI tools, and skills. The
+`mise run apply` runs mise's bootstrap, which installs missing packages, repos,
+CLI tools, and Skill links, and leaves what is already present alone. The
 bootstrap task also sets up Chrome and VS Code extensions.
 VS Code receives all declared extension IDs in one CLI invocation and decides
 which are already installed. No separate extension installer or parser is maintained.
@@ -247,8 +296,8 @@ ShellCheck validates the POSIX shell scripts, Zsh checks its startup files with
 ### Existing Homebrew installations
 
 Applying this migration does not uninstall any Homebrew package.
-After `chezmoi apply`, verify the new CLI paths with `mise which chezmoi`,
-`mise which claude`, and `mise which codex` before removing their old Homebrew installations.
+After `mise run apply`, verify the new CLI paths with `mise which claude`
+and `mise which codex` before removing their old Homebrew installations.
 Personal machines should also verify `mise which ffmpeg` and `mise which cwebp`.
 
 Existing Homebrew-owned casks satisfy mise's declaration, but ownership does not
@@ -268,7 +317,7 @@ or uninstall Homebrew until all remaining package ownership has been reviewed.
 ## Updating installed packages
 
 Installation and upgrade are deliberately separate operations.
-`chezmoi apply` installs missing tools, apps, plugins, and extensions without upgrading existing versions.
+`mise run apply` installs missing tools, apps, plugins, and extensions without upgrading existing versions.
 Absorbing new versions is therefore a manual maintenance step.
 
 ### mise
@@ -287,8 +336,7 @@ native architecture; the downloaded executable is exposed as `ax`.
 | Linux x86_64 | `ax-linux-x64` |
 | Linux ARM64 | `ax-linux-arm64` |
 
-Run `chezmoi apply` to deploy the declaration and install ax with the existing
-mise installation hook. Subsequent ax updates use `mise upgrade github:yusukebe/ax`.
+Run `mise run apply` to deploy the declaration and install ax. Subsequent ax updates use `mise upgrade github:yusukebe/ax`.
 
 ```shell
 mise outdated

@@ -1,13 +1,13 @@
 {
   "files.associations": {
-    "**/machine-setup/dot_gemrc": "yaml",
-    "**/machine-setup/dot_gitconfig": "ini",
-    "**/machine-setup/dot_zprofile": "shellscript",
-    "**/machine-setup/dot_zshrc": "shellscript",
-    "**/machine-setup/dot_config/bat/config": "properties",
-    "**/machine-setup/dot_config/ghostty/config": "ini",
-    "**/machine-setup/dot_config/git/ignore": "ignore",
-    "**/machine-setup/dot_config/git/machine.inc.tmpl": "ini",
+    "**/machine-setup/dot-gemrc": "yaml",
+    "**/machine-setup/dot-gitconfig": "ini",
+    "**/machine-setup/dot-zprofile": "shellscript",
+    "**/machine-setup/dot-zshrc": "shellscript",
+    "**/machine-setup/dot-config/bat/config": "properties",
+    "**/machine-setup/dot-config/ghostty/config": "ini",
+    "**/machine-setup/dot-config/git/ignore": "ignore",
+    "**/machine-setup/dot-config/git/machine.inc.tera": "ini",
     "*.sh.tmpl": "shellscript",
     "*.zsh.tmpl": "shellscript",
     "*.toml.tmpl": "toml"

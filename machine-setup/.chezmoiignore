@@ -1,5 +1,0 @@
-{{- /* Do not deploy macOS-only files when applying on Linux. */ -}}
-{{ if ne .chezmoi.os "darwin" }}
-Library/
-.config/karabiner/
-{{ end }}

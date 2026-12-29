@@ -178,7 +178,7 @@ if (( $+commands[zoxide] )); then
   eval "$(zoxide init zsh)"
 fi
 
-## Machine-specific settings, intentionally unmanaged by chezmoi
+## Machine-specific settings, intentionally unmanaged by mise
 [[ -r "$HOME/.zshrc.local" ]] && source "$HOME/.zshrc.local"
 
 ## zsh-syntax-highlighting (MUST be last)

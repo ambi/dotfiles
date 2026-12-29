@@ -1,14 +1,66 @@
-min_version = "2026.12.3"
+min_version = "2026.12.19"
 
 [tools]
 betterleaks = "latest"
 shellcheck = "latest"
 
+[settings]
+dotfiles.root = "{{ config_root }}"
+
+# Machine-specific, non-secret values. `mise vars prompt` saves the answers outside the checkout.
+[vars]
+dotfiles_name = { default = "tn", prompt = "Git name" }
+dotfiles_email = { default = "prtnog@gmail.com", prompt = "Git email" }
+dotfiles_proxy = { default = "", prompt = "HTTP proxy (leave blank for none)" }
+dotfiles_brew_prefix = { default = "{% if os() == 'linux' %}/home/linuxbrew/.linuxbrew{% elif arch() == 'arm64' %}/opt/homebrew{% else %}/usr/local{% endif %}" }
+
+# Deploy machine-setup/ into $HOME as regular files. macOS-only files are declared below.
+[dotfile_groups.home]
+root = "machine-setup"
+mode = "copy"
+dot_prefix = true
+exclude = [".DS_Store", "/Library", "/dot-config/karabiner"]
+
+[dotfile_groups.home.entries]
+"~/.config/dotfiles/shellenv.zsh" = { mode = "template" }
+"~/.config/git/machine.inc" = { mode = "template" }
+# Remove files that the chezmoi-based version of this repository deployed.
+"~/.config/mise/miserc.toml" = { mode = "absent" }
+"~/.config/mise/tasks/skills/install" = { mode = "absent" }
+"~/.local/bin/dotfiles-diff" = { mode = "absent" }
+
+# One entry per file: `mise dot add --changed` skips directory copies.
+[dotfiles.karabiner]
+source = "machine-setup/dot-config/karabiner/karabiner.json"
+mode = "copy"
+permissions = "0600"
+variants = [{ os = "macos", target = "~/.config/karabiner/karabiner.json" }]
+
+[dotfiles.vscode-keybindings]
+source = "machine-setup/Library/Application Support/Code/User/keybindings.json"
+mode = "copy"
+variants = [{ os = "macos", target = "~/Library/Application Support/Code/User/keybindings.json" }]
+
+[dotfiles.vscode-settings]
+source = "machine-setup/Library/Application Support/Code/User/settings.json"
+mode = "copy"
+variants = [{ os = "macos", target = "~/Library/Application Support/Code/User/settings.json" }]
+
+[tasks.apply]
+description = "Deploy the configuration, then install what it declares"
+raw = true
+# Bootstrap reads the global configuration before it deploys files, so deploy that first.
+run = ["mise dot apply '~/.config/mise'", "mise bootstrap"]
+
+[tasks.diff]
+description = "Show configuration, tool, package, repository, and Skill link drift"
+run = ["mise dot diff", "mise dot status", "mise ls --prunable", "mise bootstrap status --missing"]
+
 [tasks.check]
 description = "Run repository checks"
 run = [
-  "shellcheck tests/*.sh machine-setup/dot_claude/executable_statusline-command.sh machine-setup/dot_local/bin/executable_dotfiles-diff machine-setup/dot_config/mise/tasks/*/executable_*",
-  "zsh -n machine-setup/dot_zprofile && zsh -n machine-setup/dot_zshrc",
+  "shellcheck tests/*.sh machine-setup/dot-claude/statusline-command.sh machine-setup/dot-config/mise/tasks/*/*",
+  "zsh -n machine-setup/dot-zprofile && zsh -n machine-setup/dot-zshrc",
   "betterleaks dir . --no-banner --redact",
   "tests/apply-copies.sh",
 ]
