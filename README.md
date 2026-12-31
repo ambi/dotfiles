@@ -216,7 +216,7 @@ Application history, sessions, credentials, caches, and generated state stay loc
 - mise merges the keys in `machine-setup/dot-claude/settings.json` into `~/.claude/settings.json` and leaves the other keys alone.
   The rest of that file is not tracked because its local UI state and plugin enablement do not make plugin installation reproducible.
   To share another setting, add its key to the source file by hand; do not run `mise dot add` on the deployed file.
-  The shared keys omit the `Co-Authored-By` trailer from commits.
+  The shared keys omit the `Co-Authored-By` trailer from commits and the "Generated with Claude Code" line from pull requests.
 
 ## Coding agents and Agent Skills
 

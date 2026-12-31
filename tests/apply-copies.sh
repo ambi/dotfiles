@@ -61,7 +61,7 @@ printf '%s\n' '# local gitconfig' >"$DEST/.gitconfig.local"
 # Claude Code writes its own keys to the settings file that receives the shared ones.
 CLAUDE_SETTINGS="$DEST/.claude/settings.json"
 mkdir -p "$DEST/.claude"
-printf '%s\n' '{' '  "model": "opus",' '  "attribution": {' '    "pr": "local"' '  }' '}' >"$CLAUDE_SETTINGS"
+printf '%s\n' '{' '  "model": "opus",' '  "attribution": {' '    "sessionUrl": false' '  }' '}' >"$CLAUDE_SETTINGS"
 
 # The global configuration deploys first, before any Skill repository exists.
 run_test_mise vars dotfiles_name='Test User' dotfiles_email=test@example.com >/dev/null
@@ -96,7 +96,7 @@ done
 [ -x "$DEST/.config/mise/tasks/disk/clean" ]
 
 # Shared Claude Code settings merge into the file and leave its other keys alone.
-jq -e '. == {model: "opus", attribution: {pr: "local", commit: ""}}' "$CLAUDE_SETTINGS" >/dev/null
+jq -e '. == {model: "opus", attribution: {sessionUrl: false, commit: "", pr: ""}}' "$CLAUDE_SETTINGS" >/dev/null
 
 if find "$DEST" -name '*.tera' -o -name 'dot-*' | grep -q .; then exit 1; fi
 VSCODE_SETTINGS="$DEST/Library/Application Support/Code/User/settings.json"
