@@ -52,7 +52,7 @@ Machines set up before this repository dropped chezmoi need these steps once.
 1. In the checkout, apply the last chezmoi-based version, so that no older leftovers remain:
 
    ```shell
-   git switch --detach c1b67e7
+   git switch --detach c51a224
    chezmoi apply
    ```
 
@@ -76,7 +76,7 @@ Machines set up before this repository dropped chezmoi need these steps once.
 6. Confirm the result with `mise run diff`. Then delete `~/.config/chezmoi` and
    uninstall chezmoi with `mise uninstall --all chezmoi`.
 
-To go back before step 6, run `git switch --detach c1b67e7` and
+To go back before step 6, run `git switch --detach c51a224` and
 `mise exec chezmoi -- chezmoi apply --force`.
 
 ## Daily operations
