@@ -81,6 +81,7 @@ Applying dotfiles installs missing entries; upgrades and removals are explicit m
 Track only intentional, reproducible settings.
 Leave runtime state such as history, sessions, credentials, and caches unmanaged.
 When an application provides a file-managed configuration interface, prefer it over internal storage.
+When an application keeps shared settings and local state in one file, as Claude Code does in `~/.claude/settings.json`, merge only the shared keys into it.
 
 Agent Skills are not authored here. Each lives in its own repository, including
 the user's own Skills in ambi/skills, so that it can be edited, versioned, and

@@ -19,7 +19,7 @@ dotfiles_brew_prefix = { default = "{% if os() == 'linux' %}/home/linuxbrew/.lin
 root = "machine-setup"
 mode = "copy"
 dot_prefix = true
-exclude = [".DS_Store", "/Library", "/dot-config/karabiner"]
+exclude = [".DS_Store", "/Library", "/dot-config/karabiner", "/dot-claude/settings.json"]
 
 [dotfile_groups.home.entries]
 "~/.config/dotfiles/shellenv.zsh" = { mode = "template" }
@@ -28,6 +28,12 @@ exclude = [".DS_Store", "/Library", "/dot-config/karabiner"]
 "~/.config/mise/miserc.toml" = { mode = "absent" }
 "~/.config/mise/tasks/skills/install" = { mode = "absent" }
 "~/.local/bin/dotfiles-diff" = { mode = "absent" }
+
+# Claude Code also writes to this file, so own only the keys in the source.
+[dotfiles."~/.claude/settings.json/shared"]
+source = "machine-setup/dot-claude/settings.json"
+merge = true
+permissions = "0600"
 
 # One entry per file: `mise dot add --changed` skips directory copies.
 [dotfiles.karabiner]
