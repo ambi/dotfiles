@@ -65,6 +65,8 @@ printf '%s\n' '{' '  "model": "opus",' '  "attribution": {' '    "sessionUrl": f
 
 # The global configuration deploys first, before any Skill repository exists.
 run_test_mise vars dotfiles_name='Test User' dotfiles_email=test@example.com >/dev/null
+# The optional proxy prompt needs a nonempty default that deploys without a proxy.
+[ "$(run_test_mise vars dotfiles_proxy)" = none ]
 run_logged dot apply "$MISE_CONFIG_TARGET" --yes
 cmp "$REPO/machine-setup/dot-config/mise/config.toml" "$DEST/.config/mise/config.toml"
 [ ! -e "$DEST/.gitconfig" ]
@@ -192,6 +194,12 @@ zsh -n "$DEST/.zprofile"
 zsh -n "$DEST/.zshrc"
 zsh -n "$DEST/.config/dotfiles/shellenv.zsh"
 
+# The default answer also clears a previously configured proxy.
+run_test_mise vars dotfiles_proxy=none >/dev/null
+apply_dotfiles
+if git_config http.proxy; then exit 1; fi
+if grep -q 'proxy=' "$DEST/.config/dotfiles/shellenv.zsh"; then exit 1; fi
+
 # The apply task deploys the global configuration before the full bootstrap.
 run_logged run --dry-run apply
 awk '/mise dot apply .*\.config\/mise/ { first = NR } /mise bootstrap/ { second = NR } END { exit !(first && first < second) }' "$TEST_DIR/log"
@@ -199,8 +207,6 @@ awk '/mise dot apply .*\.config\/mise/ { first = NR } /mise bootstrap/ { second 
 # The personal profile is off by default and is remembered per machine.
 run_logged config --no-header
 if grep -q 'config.personal.toml' "$TEST_DIR/log"; then exit 1; fi
-run_logged run --dry-run steam:install
-if grep -q 'brew-cask:steam' "$TEST_DIR/log"; then exit 1; fi
 run_logged -E personal bootstrap --save-env --only dotfiles --yes
 run_logged config --no-header
 grep -q 'config.personal.toml' "$TEST_DIR/log"
@@ -208,24 +214,14 @@ apply_dotfiles
 run_logged config --no-header
 grep -q 'config.personal.toml' "$TEST_DIR/log"
 run_logged tasks validate
-run_logged run --dry-run vscode:install
-grep -q -- '--install-extension "golang.go"' "$TEST_DIR/log"
 
-# Chrome and Steam install through their own environments and stay out of bulk upgrades.
-chrome_install='mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes'
-steam_install='mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes'
-grep -q '^"brew-cask:google-chrome" = .*env = "chrome-install"' "$DEST/.config/mise/config.toml"
-grep -q '^"brew-cask:steam" = .*env = "steam-install"' "$DEST/.config/mise/config.personal.toml"
-for task in bootstrap packages:install; do
-    run_logged run --dry-run "$task"
-    if [ "$(uname -s)" = Darwin ]; then
-        grep -q "$chrome_install" "$TEST_DIR/log"
-        grep -q "$steam_install" "$TEST_DIR/log"
-    fi
-done
+# Chrome and Steam are installed separately, including on personal machines.
+if grep -Eq 'brew-cask:(google-chrome|steam)|(chrome|steam):install' \
+    "$DEST/.config/mise/config.toml" "$DEST/.config/mise/config.personal.toml"; then exit 1; fi
+run_logged run --dry-run packages:install
+grep -Fq 'mise bootstrap packages apply --yes' "$TEST_DIR/log"
 run_logged run --dry-run packages:upgrade
 grep -q 'mise bootstrap packages upgrade --yes' "$TEST_DIR/log"
-if grep -q 'google-chrome\|brew-cask:steam' "$TEST_DIR/log"; then exit 1; fi
 run_logged run --dry-run update
 grep -q 'mise self-update --yes --no-plugins' "$TEST_DIR/log"
 grep -q 'mise up --global' "$TEST_DIR/log"
@@ -235,51 +231,3 @@ grep -q 'mise bootstrap repos update --yes' "$TEST_DIR/log"
 run_logged use -g --remove bat
 if grep -q '^bat = ' "$DEST/.config/mise/config.toml"; then exit 1; fi
 cmp "$REPO/machine-setup/dot-config/mise/config.personal.toml" "$DEST/.config/mise/config.personal.toml"
-
-# Completion initialization loads mise-managed completions, caches the audit,
-# and rejects insecure user directories without opening an interactive prompt.
-ZSH_TEST_HOME="$TEST_DIR/zsh-home"
-mkdir -p "$ZSH_TEST_HOME/.local/share/zsh/zsh-completions/src"
-cp "$DEST/.zshrc" "$ZSH_TEST_HOME/.zshrc"
-printf '%s\n' '#compdef fixture' >"$ZSH_TEST_HOME/.local/share/zsh/zsh-completions/src/_fixture"
-mkdir -p "$ZSH_TEST_HOME/.local/share/zsh/zsh-autosuggestions" \
-    "$ZSH_TEST_HOME/.local/share/zsh/zsh-syntax-highlighting"
-printf '%s\n' 'typeset -g DOTFILES_AUTOSUGGESTIONS_LOADED=1' \
-    >"$ZSH_TEST_HOME/.local/share/zsh/zsh-autosuggestions/zsh-autosuggestions.zsh"
-# shellcheck disable=SC2016
-printf '%s\n' '[[ $DOTFILES_AUTOSUGGESTIONS_LOADED == 1 ]] || exit 1' \
-    '[[ ${_comps[fixture]} == _fixture ]] || exit 1' \
-    >"$ZSH_TEST_HOME/.local/share/zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
-
-run_test_zsh() {
-    HOME="$ZSH_TEST_HOME" \
-        ZDOTDIR="$ZSH_TEST_HOME" \
-        HOMEBREW_PREFIX="$TEST_DIR/unused-prefix" \
-        FPATH=/usr/share/zsh/site-functions:/usr/share/zsh/5.9/functions \
-        PATH=/usr/bin:/bin \
-        /bin/zsh -d -i -c exit </dev/null 2>&1
-}
-
-zsh_output=$(run_test_zsh)
-case "$zsh_output" in
-    *"Ignoring insecure completion directories:"* | *"Ignore insecure directories"* | *"compinit: initialization aborted"*) exit 1 ;;
-esac
-[ -e "$ZSH_TEST_HOME/.cache/zsh/zcompaudit.stamp" ]
-
-mkdir "$ZSH_TEST_HOME/.zfunc"
-chgrp admin "$ZSH_TEST_HOME/.zfunc"
-chmod 775 "$ZSH_TEST_HOME/.zfunc"
-zsh_output=$(run_test_zsh)
-case "$zsh_output" in
-    *"$ZSH_TEST_HOME/.zfunc"*) exit 1 ;;
-esac
-
-touch -t 202001010000 "$ZSH_TEST_HOME/.cache/zsh/zcompaudit.stamp"
-zsh_output=$(run_test_zsh)
-case "$zsh_output" in
-    *"Ignoring insecure completion directories:"*"$ZSH_TEST_HOME/.zfunc"*) ;;
-    *) exit 1 ;;
-esac
-case "$zsh_output" in
-    *"Ignore insecure directories"* | *"compinit: initialization aborted"*) exit 1 ;;
-esac

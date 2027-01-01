@@ -41,7 +41,6 @@ adopt = true
 [bootstrap.packages]
 "brew-cask:font-hackgen" = { version = "latest", os = "macos" }
 "brew-cask:font-hackgen-nerd" = { version = "latest", os = "macos" }
-"brew-cask:google-chrome" = { version = "latest", os = "macos", env = "chrome-install", appdir = "/Applications" }
 "brew-cask:karabiner-elements" = { version = "latest", os = "macos" }
 "brew-cask:rectangle" = { version = "latest", os = "macos" }
 "brew-cask:rex-app" = { version = "latest", os = "macos" }
@@ -94,7 +93,6 @@ exclude = ["/*"]
 
 [tasks."packages:install"]
 description = "Install missing GUI applications and fonts"
-depends = ["chrome:install", "steam:install"]
 run = "mise bootstrap packages apply --yes"
 
 [tasks."packages:upgrade"]
@@ -105,78 +103,12 @@ run = "mise bootstrap packages upgrade --yes"
 description = "Update Zsh plugin and external Agent Skill repositories"
 run = "mise bootstrap repos update --yes"
 
-[tasks.bootstrap]
-description = "Install Chrome, Steam, and VS Code extensions after bootstrap packages and tools"
-depends = ["chrome:install", "steam:install", "vscode:install"]
-
 [tasks.update]
-description = "Upgrade mise, global tools, external Agent Skills, apps, fonts, Zsh plugins, and VS Code extensions"
+description = "Upgrade mise, global tools, external Agent Skills, apps, fonts, and Zsh plugins"
 dir = "~"
 run = [
   "mise self-update --yes --no-plugins",
   "mise up --global",
   { task = "packages:upgrade" },
   { task = "repos:update" },
-  { task = "vscode:upgrade" },
 ]
-
-[tasks."chrome:install"]
-description = "Install Chrome if missing. Chrome handles its own updates."
-run = '''
-{% if os() == "macos" %}
-mise -E chrome-install bootstrap packages apply brew-cask:google-chrome --yes
-{% else %}
-true
-{% endif %}
-'''
-
-[tasks."steam:install"]
-description = "Install Steam on personal machines if missing. Steam handles its own updates."
-run = '''
-{% if os() == "macos" and mise_env is defined and "personal" in mise_env %}
-mise -E personal,steam-install bootstrap packages apply brew-cask:steam --yes
-{% else %}
-true
-{% endif %}
-'''
-
-[tasks."vscode:install"]
-description = "Install missing declared VS Code extensions"
-run = '''
-{% if os() == "macos" %}
-"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" \
-  --install-extension "bierner.markdown-mermaid" \
-  --install-extension "bpruitt-goddard.mermaid-markdown-syntax-highlighting" \
-  --install-extension "cardinal90.multi-cursor-case-preserve" \
-  --install-extension "golang.go" \
-  --install-extension "jebbs.plantuml" \
-  --install-extension "narsenico.vscode-progressive-increment" \
-  --install-extension "sgryjp.japanese-word-handler" \
-  --install-extension "tamasfe.even-better-toml" \
-  --install-extension "typespec.typespec-vscode" \
-  --install-extension "yeannylam.recenter-top-bottom" \
-  --install-extension "yzhang.markdown-all-in-one"
-{% else %}
-true
-{% endif %}
-'''
-
-[tasks."vscode:list"]
-description = "List installed VS Code extensions"
-run = '''
-{% if os() == "macos" %}
-"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --list-extensions
-{% else %}
-true
-{% endif %}
-'''
-
-[tasks."vscode:upgrade"]
-description = "Update installed VS Code extensions"
-run = '''
-{% if os() == "macos" %}
-"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --update-extensions
-{% else %}
-true
-{% endif %}
-'''

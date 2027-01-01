@@ -11,7 +11,7 @@ dotfiles.root = "{{ config_root }}"
 [vars]
 dotfiles_name = { default = "tn", prompt = "Git name" }
 dotfiles_email = { default = "prtnog@gmail.com", prompt = "Git email" }
-dotfiles_proxy = { default = "", prompt = "HTTP proxy (leave blank for none)" }
+dotfiles_proxy = { default = "none", prompt = "HTTP proxy (press Enter for none)" }
 dotfiles_brew_prefix = { default = "{% if os() == 'linux' %}/home/linuxbrew/.linuxbrew{% elif arch() == 'arm64' %}/opt/homebrew{% else %}/usr/local{% endif %}" }
 
 # Deploy machine-setup/ into $HOME as regular files. macOS-only files are declared below.
@@ -69,4 +69,5 @@ run = [
   "zsh -n machine-setup/dot-zprofile && zsh -n machine-setup/dot-zshrc",
   "betterleaks dir . --no-banner --redact",
   "tests/apply-copies.sh",
+  "tests/zsh-completion.sh",
 ]

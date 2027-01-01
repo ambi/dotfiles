@@ -32,7 +32,9 @@ Machine-specific configuration is split between generated fragments and unmanage
 - **Local extension files:** Arbitrary configuration loaded by shared files and owned by the machine.
 
 The generated fragments are `~/.config/dotfiles/shellenv.zsh` and `~/.config/git/machine.inc`.
-Their values are mise `[vars]` with a `prompt`, whose answers mise keeps in its state directory. The names start with `dotfiles_` because mise shares answers between projects by name.
+The Git identity and proxy are mise `[vars]` with a `prompt`, whose answers mise keeps in its state directory. The names start with `dotfiles_` because mise shares answers between projects by name.
+mise 2026.12.22 requires a nonempty prompt answer, so the proxy defaults to `none`.
+Both fragments omit the proxy settings for `none` and for an empty value.
 Keeping template syntax out of the primary shell and Git files lets `mise dot add` copy their edits directly into the checkout.
 
 `.zprofile.local`, `.zshrc.local`, and `.gitconfig.local` are local extension files.
@@ -48,7 +50,7 @@ Read them from a local extension file or the operating system's credential store
 ## Package profiles
 
 The ordinary global `config.toml` declares shared tools and macOS applications.
-The ordinary `config.personal.toml` declares FFmpeg, WebP utilities, and Steam.
+The ordinary `config.personal.toml` declares FFmpeg and WebP utilities.
 On personal machines, `miserc.local.toml`, written by `mise bootstrap --save-env`, selects the `personal` environment.
 Package declarations remain directly importable after `mise use -g`.
 
@@ -59,21 +61,14 @@ Record package changes in the common or personal TOML file according to their sc
 CLI tools use `[tools]`; macOS applications and fonts use `[bootstrap.packages]` with `brew-cask:` entries.
 The latter uses Homebrew metadata but downloads and installs directly through mise.
 Existing Homebrew-owned casks remain Homebrew-owned until explicitly uninstalled and reinstalled with mise.
-Chrome's cask declaration applies in the `chrome-install` environment.
-The `chrome:install` task enables that environment for `apply` during bootstrap
-and `packages:install`. Chrome handles updates on every machine. Prune recognizes
-the declaration across environments. Existing Homebrew pins remain local
-Homebrew state. The normal package drift audit excludes Chrome.
-Steam's personal declaration applies in the `steam-install` environment in the same way.
-The `steam:install` task enables it only when the `personal` environment is active.
-Steam handles its own updates, and the package drift audit excludes it.
+Chrome and Steam are installed separately from the shared configuration and manage their own updates.
 
 Versioned development CLIs belong in mise when its registry provides a supported backend.
 Tools needed everywhere belong in the global mise configuration, while repository-only validators belong in the repository's `mise.toml`.
 Subsequent tool releases are installed with `mise up --global`; `mise run update` first updates mise itself, then also updates external Skills and other software.
 Zsh extensions are Git checkouts declared in `[bootstrap.repos]` and sourced from the runtime directory under `~/.local/share/zsh`.
-VS Code extensions are arguments of a mise task using the application's CLI directly.
-Delegate installation state and extension updates to VS Code instead of maintaining a custom installer or diff parser.
+The README records VS Code extension IDs for a one-time install with the bundled
+CLI. VS Code handles extension updates.
 Applying dotfiles installs missing entries; upgrades and removals are explicit maintenance operations.
 
 ## Selecting application settings

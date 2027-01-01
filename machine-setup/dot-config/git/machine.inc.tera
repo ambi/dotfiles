@@ -4,7 +4,7 @@
   email = "{{ vars.dotfiles_email }}"
 [ghq]
   root = "{{ env.HOME }}/src"
-{% if vars.dotfiles_proxy -%}
+{% if vars.dotfiles_proxy and vars.dotfiles_proxy != "none" -%}
 [http]
   proxy = "{{ vars.dotfiles_proxy }}"
 {% endif -%}

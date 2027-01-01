@@ -8,7 +8,7 @@ else
   path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" $path)
 fi
 
-{% if vars.dotfiles_proxy -%}
+{% if vars.dotfiles_proxy and vars.dotfiles_proxy != "none" -%}
 export http_proxy="{{ vars.dotfiles_proxy }}"
 export https_proxy="{{ vars.dotfiles_proxy }}"
 export no_proxy="localhost,127.0.0.1,::1"

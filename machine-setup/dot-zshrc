@@ -34,17 +34,24 @@ fpath=(
   "$HOME/.zfunc"
   $fpath
 )
-autoload -Uz compinit compaudit
-zcompdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump"
-zcompaudit_stamp="${zcompdump:h}/zcompaudit.stamp"
-mkdir -p "${zcompdump:h}"
-# Recheck completion ownership daily; use the dump without another audit until
-# then. Homebrew intentionally makes its share directory group-writable on
-# macOS, so trust that exact directory only when it is owned by this user.
-old_zcompaudit_stamp=("$zcompaudit_stamp"(N.mh+24))
-if [[ ! -e "$zcompdump" || ! -e "$zcompaudit_stamp" ]] || (( ${#old_zcompaudit_stamp} )); then
-  insecure_dirs=(${(f)"$(compaudit 2>/dev/null)"})
-  unexpected_insecure_dirs=()
+() {
+  autoload -Uz compinit compaudit
+  local zcompdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump"
+  local zcompaudit_stamp="${zcompdump:h}/zcompaudit.stamp"
+  local -a old_zcompaudit_stamp=("$zcompaudit_stamp"(N.mh+24))
+  mkdir -p "${zcompdump:h}"
+
+  # Recheck completion ownership daily.
+  if [[ -e "$zcompdump" && -e "$zcompaudit_stamp" ]] && (( ! ${#old_zcompaudit_stamp} )); then
+    compinit -C -d "$zcompdump"
+    return
+  fi
+
+  local -a insecure_dirs=(${(f)"$(compaudit 2>/dev/null)"})
+  local -a unexpected_insecure_dirs=()
+  local insecure_dir compinit_mode=-u
+  # Homebrew intentionally makes its share directory group-writable on macOS.
+  # Trust that exact directory only when it is owned by this user.
   for insecure_dir in "${insecure_dirs[@]}"; do
     if [[ -n ${HOMEBREW_PREFIX:-} &&
           "$insecure_dir" == "$HOMEBREW_PREFIX/share" &&
@@ -57,15 +64,10 @@ if [[ ! -e "$zcompdump" || ! -e "$zcompaudit_stamp" ]] || (( ${#old_zcompaudit_s
   if (( ${#unexpected_insecure_dirs} )); then
     print -u2 -r -- "Ignoring insecure completion directories:"
     print -u2 -r -l -- "${unexpected_insecure_dirs[@]}"
-    compinit -i -d "$zcompdump" && command touch "$zcompaudit_stamp"
-  else
-    compinit -u -d "$zcompdump" && command touch "$zcompaudit_stamp"
+    compinit_mode=-i
   fi
-else
-  compinit -C -d "$zcompdump"
-fi
-unset zcompdump zcompaudit_stamp old_zcompaudit_stamp
-unset insecure_dirs unexpected_insecure_dirs insecure_dir
+  compinit "$compinit_mode" -d "$zcompdump" && command touch "$zcompaudit_stamp"
+}
 
 if (( $+commands[uv] )); then
   eval "$(uv generate-shell-completion zsh)"
