@@ -42,6 +42,7 @@ adopt = true
 "brew-cask:font-hackgen" = { version = "latest", os = "macos" }
 "brew-cask:font-hackgen-nerd" = { version = "latest", os = "macos" }
 "brew-cask:karabiner-elements" = { version = "latest", os = "macos" }
+"brew-cask:keepassxc" = { version = "latest", os = "macos" }
 "brew-cask:rectangle" = { version = "latest", os = "macos" }
 "brew-cask:rex-app" = { version = "latest", os = "macos" }
 "brew-cask:visual-studio-code" = { version = "latest", os = "macos", appdir = "/Applications" }

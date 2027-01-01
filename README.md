@@ -67,6 +67,16 @@ Homebrew prefix.
 Edit `~/.zprofile.local` for login-shell settings, `~/.zshrc.local` for interactive
 Zsh settings, and `~/.gitconfig.local` for local Git overrides.
 
+### Store app passwords and API tokens
+
+`mise run apply` installs KeePassXC on macOS. Open KeePassXC, create a database
+with a strong master password, and save the `.kdbx` file outside this checkout.
+To use the same database on multiple Macs, save it in iCloud Drive or an existing
+synced folder.
+
+Open the database in KeePassXC to add or retrieve app passwords and API tokens.
+Keep using Google Password Manager for browser sign-ins.
+
 ### Recover disk space on macOS
 
 Preview with `mise run disk:clean`. Run `mise run disk:clean -- --apply` to clear
