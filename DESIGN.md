@@ -14,7 +14,7 @@ Do not import temporary experiments or machine-only changes.
 
 The `home` group walks `machine-setup/` in `copy` mode, where a `dot-` prefix keeps the sources visible.
 macOS-only files are separate entries because a group has no operating system condition.
-Those entries name one file each: `mise dot add --changed` skips directory copies outside a group.
+Except for Hammerspoon 2, those entries are in `mise.toml` and name one file each: `mise dot add --changed` skips directory copies outside a group.
 
 The `apply` task deploys `~/.config/mise` before it runs `mise bootstrap`.
 Bootstrap reads the global configuration when it starts and deploys dotfiles after packages and repositories, so a single run would miss new declarations.
@@ -70,6 +70,14 @@ Zsh extensions are Git checkouts declared in `[bootstrap.repos]` and sourced fro
 The README records VS Code extension IDs for a one-time install with the bundled
 CLI. VS Code handles extension updates.
 Applying dotfiles installs missing entries; upgrades and removals are explicit maintenance operations.
+
+### Window management
+
+Hammerspoon 2 provides the window shortcuts and the left and right Command keys as Eisu and Kana. It requires macOS 27, so earlier versions get Rectangle for window shortcuts and no Command key remapping.
+mise package entries and dotfile variants can test the operating system but not its version, and mise does not enforce the cask's own macOS requirement.
+The template `conf.d/window-manager.toml.tera` therefore reads `sw_vers` and renders either the Hammerspoon 2 cask with its `init.js` entry or the Rectangle cask. On Linux it renders empty and mise removes the file.
+A mise environment was not used because the list in `miserc.local.toml` that selects `personal` replaces the shared one.
+The entry copies `init.js` from the checkout, so `mise dot add --changed` still imports edits.
 
 ## Selecting application settings
 

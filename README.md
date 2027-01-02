@@ -77,6 +77,18 @@ synced folder.
 Open the database in KeePassXC to add or retrieve app passwords and API tokens.
 Keep using Google Password Manager for browser sign-ins.
 
+### Window management on macOS
+
+On macOS 27 or newer, `mise run apply` installs Hammerspoon 2 in `~/Applications`
+and deploys `~/.config/Hammerspoon2/init.js`. Earlier versions
+get Rectangle instead. Open Hammerspoon 2, set its config location to that file if it differs, and allow it under
+Privacy & Security > Accessibility. Choose Reload Config from its menu after
+deploying a change.
+
+`mise run apply` does not uninstall replaced apps. Uninstall Karabiner-Elements,
+which this repository no longer manages, and uninstall Rectangle after upgrading
+to macOS 27, because their shortcuts conflict with Hammerspoon 2.
+
 ### Recover disk space on macOS
 
 Preview with `mise run disk:clean`. Run `mise run disk:clean -- --apply` to clear

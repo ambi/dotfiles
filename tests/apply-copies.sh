@@ -7,13 +7,22 @@ REPO="$TEST_DIR/source"
 DEST="$TEST_DIR/home"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
-mkdir -p "$REPO" "$DEST"
+mkdir -p "$REPO" "$DEST" "$TEST_DIR/bin"
+
+# Report a chosen macOS version to the templates.
+cat >"$TEST_DIR/bin/sw_vers" <<'EOS'
+#!/bin/sh
+cat "$(dirname "$0")/../macos-version"
+EOS
+chmod +x "$TEST_DIR/bin/sw_vers"
+printf '%s\n' 26.9 >"$TEST_DIR/macos-version"
 cp -R "$SOURCE_REPO/machine-setup" "$SOURCE_REPO/mise.toml" "$REPO"
 
 # Run mise in the source copy with every path outside the real home directory.
 run_test_mise() {
     env -u MISE_ENV -u MISE_YES \
         HOME="$DEST" \
+        PATH="$TEST_DIR/bin:$PATH" \
         MISE_CONFIG_DIR="$DEST/.config/mise" \
         MISE_STATE_DIR="$TEST_DIR/mise-state" \
         MISE_DATA_DIR="$TEST_DIR/mise-data" \
@@ -104,10 +113,28 @@ if find "$DEST" -name '*.tera' -o -name 'dot-*' | grep -q .; then exit 1; fi
 VSCODE_SETTINGS="$DEST/Library/Application Support/Code/User/settings.json"
 if [ "$(uname -s)" = Darwin ]; then
     cmp "$REPO/machine-setup/Library/Application Support/Code/User/settings.json" "$VSCODE_SETTINGS"
-    [ "$(stat -f '%Lp' "$DEST/.config/karabiner/karabiner.json")" = 600 ]
 else
     [ ! -e "$DEST/Library" ]
-    [ ! -e "$DEST/.config/karabiner" ]
+fi
+
+# macOS 27 or newer gets Hammerspoon 2 and its configuration; earlier versions get Rectangle.
+WINDOW_MANAGER_TOML="$DEST/.config/mise/conf.d/window-manager.toml"
+HAMMERSPOON_INIT="$DEST/.config/Hammerspoon2/init.js"
+HAMMERSPOON_SOURCE="$REPO/machine-setup/dot-config/Hammerspoon2/init.js"
+if [ "$(uname -s)" = Darwin ]; then
+    grep -q '^"brew-cask:rectangle" = ' "$WINDOW_MANAGER_TOML"
+    if grep -qi hammerspoon2 "$WINDOW_MANAGER_TOML"; then exit 1; fi
+fi
+[ ! -e "$DEST/.config/Hammerspoon2" ]
+printf '%s\n' 27.0 >"$TEST_DIR/macos-version"
+apply_dotfiles
+if [ "$(uname -s)" = Darwin ]; then
+    grep -q '^"brew-cask:hammerspoon/tap/hammerspoon2" = ' "$WINDOW_MANAGER_TOML"
+    if grep -q 'brew-cask:rectangle' "$WINDOW_MANAGER_TOML"; then exit 1; fi
+    cmp "$HAMMERSPOON_SOURCE" "$HAMMERSPOON_INIT"
+else
+    [ ! -e "$WINDOW_MANAGER_TOML" ]
+    [ ! -e "$DEST/.config/Hammerspoon2" ]
 fi
 
 # Git accepts the generated include and resolves shared defaults through it.
@@ -142,7 +169,10 @@ grep -q 'path = .gitconfig.local' "$DEST/.gitconfig"
 # An edit to a deployed file is drift, is not silently overwritten, and can be imported.
 printf '\n# local edit\n' >>"$DEST/.zshrc"
 printf '\n# local edit\n' >>"$DEST/.config/mise/config.toml"
-if [ "$(uname -s)" = Darwin ]; then printf '\n// local edit\n' >>"$VSCODE_SETTINGS"; fi
+if [ "$(uname -s)" = Darwin ]; then
+    printf '\n// local edit\n' >>"$VSCODE_SETTINGS"
+    printf '\n// local edit\n' >>"$HAMMERSPOON_INIT"
+fi
 if run_test_mise dot status --missing >/dev/null 2>&1; then exit 1; fi
 if run_test_mise dot apply </dev/null >"$TEST_DIR/log" 2>&1; then exit 1; fi
 grep -q '# local edit' "$DEST/.zshrc"
@@ -153,6 +183,7 @@ grep -q '# local edit' "$REPO/machine-setup/dot-config/mise/config.toml"
 cmp "$SOURCE_REPO/machine-setup/dot-claude/settings.json" "$REPO/machine-setup/dot-claude/settings.json"
 if [ "$(uname -s)" = Darwin ]; then
     grep -q '// local edit' "$REPO/machine-setup/Library/Application Support/Code/User/settings.json"
+    grep -q '// local edit' "$HAMMERSPOON_SOURCE"
 fi
 run_logged dot status --missing
 

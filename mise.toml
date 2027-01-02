@@ -13,17 +13,21 @@ dotfiles_name = { default = "tn", prompt = "Git name" }
 dotfiles_email = { default = "prtnog@gmail.com", prompt = "Git email" }
 dotfiles_proxy = { default = "none", prompt = "HTTP proxy (press Enter for none)" }
 dotfiles_brew_prefix = { default = "{% if os() == 'linux' %}/home/linuxbrew/.linuxbrew{% elif arch() == 'arm64' %}/opt/homebrew{% else %}/usr/local{% endif %}" }
+# Templates cannot read config_root.
+dotfiles_root = "{{ config_root }}"
 
 # Deploy machine-setup/ into $HOME as regular files. macOS-only files are declared below.
 [dotfile_groups.home]
 root = "machine-setup"
 mode = "copy"
 dot_prefix = true
-exclude = [".DS_Store", "/Library", "/dot-config/karabiner", "/dot-claude/settings.json"]
+exclude = [".DS_Store", "/Library", "/dot-config/Hammerspoon2", "/dot-claude/settings.json"]
 
 [dotfile_groups.home.entries]
 "~/.config/dotfiles/shellenv.zsh" = { mode = "template" }
 "~/.config/git/machine.inc" = { mode = "template" }
+# Declares Hammerspoon 2 and its configuration, or Rectangle before macOS 27; absent on Linux.
+"~/.config/mise/conf.d/window-manager.toml" = { mode = "template", remove_empty = true }
 # Remove files that the chezmoi-based version of this repository deployed.
 "~/.config/mise/miserc.toml" = { mode = "absent" }
 "~/.config/mise/tasks/skills/install" = { mode = "absent" }
@@ -36,12 +40,6 @@ merge = true
 permissions = "0600"
 
 # One entry per file: `mise dot add --changed` skips directory copies.
-[dotfiles.karabiner]
-source = "machine-setup/dot-config/karabiner/karabiner.json"
-mode = "copy"
-permissions = "0600"
-variants = [{ os = "macos", target = "~/.config/karabiner/karabiner.json" }]
-
 [dotfiles.vscode-keybindings]
 source = "machine-setup/Library/Application Support/Code/User/keybindings.json"
 mode = "copy"
